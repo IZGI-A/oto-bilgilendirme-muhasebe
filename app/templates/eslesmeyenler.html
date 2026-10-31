@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Eşleşmeyen klasörler</h1>
+{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
+<div class="card">
+  <p class="muted" style="margin-top:0">
+    Zirvedata altındaki {{ total }} kişi klasöründen {{ items|length }} tanesi bir mükellefle eşleşmedi.
+    Önerilerden birini seçin veya listeden mükellef seçip bağlayın. Bağlantı kaydedilir, sonraki taramalarda otomatik kullanılır.
+  </p>
+  <table>
+    <thead><tr><th>Klasör adı</th><th>Öneriler</th><th>Elle bağla</th></tr></thead>
+    <tbody>
+    {% for name, how, suggestions in items %}
+      <tr>
+        <td><b>{{ name }}</b>{% if how != 'eşleşmedi' %}<br><small class="muted">{{ how }}</small>{% endif %}</td>
+        <td>
+          {% for cand, score in suggestions %}
+          <form method="post" action="/eslesme" style="display:inline-block;margin:0 6px 6px 0">
+            <input type="hidden" name="klasor" value="{{ name }}">
+            <input type="hidden" name="mukellef_id" value="{{ cand.id }}">
+            <button type="submit" class="secondary" title="Benzerlik %{{ score }}">{{ cand.firma_unvani }} <span class="muted">%{{ score }}</span></button>
+          </form>
+          {% else %}<span class="muted">Öneri yok</span>{% endfor %}
+        </td>
+        <td>
+          <form method="post" action="/eslesme" class="row" style="flex-wrap:nowrap">
+            <input type="hidden" name="klasor" value="{{ name }}">
+            <select name="mukellef_id" required style="max-width:260px">
+              <option value="">Mükellef seçin…</option>
+              {% for m in all_mukellef %}<option value="{{ m.id }}">{{ m.firma_unvani }}</option>{% endfor %}
+            </select>
+            <button type="submit">Bağla</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="3" class="muted">Tüm klasörler eşleşiyor. 🎉</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if manual %}
+<div class="card">
+  <h2>Elle yapılmış eşleşmeler</h2>
+  <table>
+    <thead><tr><th>Klasör</th><th>Mükellef</th><th></th></tr></thead>
+    <tbody>
+    {% for r in manual %}
+      <tr>
+        <td>{{ r.klasor_adi }}</td>
+        <td>{{ r.firma_unvani }}</td>
+        <td>
+          <form method="post" action="/eslesme/sil">
+            <input type="hidden" name="klasor_norm" value="{{ r.klasor_adi_norm }}">
+            <button type="submit" class="secondary">Kaldır</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Tahakkuk Mail{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js"></script>
+</head>
+<body>
+  <header>
+    <span class="brand">Tahakkuk Mail</span>
+    <nav>
+      <a href="/" class="{{ 'active' if active == 'gonderim' }}">Gönderim</a>
+      <a href="/mukellefler" class="{{ 'active' if active == 'mukellefler' }}">Mükellefler</a>
+      <a href="/eslesmeyenler" class="{{ 'active' if active == 'eslesmeyenler' }}">Eşleşmeyen Klasörler</a>
+      <a href="/gecmis" class="{{ 'active' if active == 'gecmis' }}">Geçmiş</a>
+      <a href="/ayarlar" class="{{ 'active' if active == 'ayarlar' }}">Ayarlar</a>
+    </nav>
+    <span class="version">v{{ version }}</span>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

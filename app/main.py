@@ -1,0 +1,579 @@
+"""Web arayüzü. Sadece 127.0.0.1 üzerinde çalışır; tarayıcı otomatik açılır."""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import socket
+import subprocess
+import sys
+import threading
+import webbrowser
+from contextlib import asynccontextmanager
+from datetime import date, datetime
+from logging.handlers import RotatingFileHandler
+from urllib.parse import quote
+
+from fastapi import FastAPI, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import __version__, db, excel_io, jobs, mailer, mukellef_repo, oauth, preview, scanner, settings
+from .matcher import Matcher
+from .mukellef_repo import MukellefInput, ValidationError
+
+HOST = "127.0.0.1"
+PORT = 8765
+log = logging.getLogger("tahakkuk")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db.init()
+    jobs.recover_interrupted()
+    yield
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=settings.resource_dir() / "static"), name="static")
+templates = Jinja2Templates(directory=settings.resource_dir() / "templates")
+
+
+def _filesize(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return str(n)
+
+
+def _ts(value: float) -> str:
+    return datetime.fromtimestamp(value).strftime("%d.%m.%Y %H:%M")
+
+
+def _trdate(value) -> str:
+    if not value:
+        return ""
+    if isinstance(value, date):
+        return value.strftime("%d.%m.%Y")
+    text = str(value)
+    try:
+        if len(text) == 10:
+            return datetime.strptime(text, "%Y-%m-%d").strftime("%d.%m.%Y")
+        return datetime.strptime(text, "%Y-%m-%d %H:%M:%S").strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return text
+
+
+templates.env.filters.update(filesize=_filesize, ts=_ts, trdate=_trdate)
+templates.env.globals.update(version=__version__)
+
+# Excel içe aktarma önizlemeleri (onaylanana kadar bellekte)
+_import_previews: dict[str, excel_io.ImportPreview] = {}
+_import_lock = threading.Lock()
+
+
+def render(request: Request, name: str, **ctx) -> HTMLResponse:
+    return templates.TemplateResponse(request, name, ctx)
+
+
+# --- Gönderim ---
+
+
+@app.get("/", response_class=HTMLResponse)
+def gonderim_page(request: Request):
+    today = date.today()
+    return render(
+        request,
+        "gonderim.html",
+        active="gonderim",
+        start=today.replace(day=1).isoformat(),
+        end=today.isoformat(),
+        unfinished=jobs.unfinished_jobs(),
+        current_job=jobs.runner.current_job,
+        cfg=settings.load(),
+    )
+
+
+@app.post("/tara", response_class=HTMLResponse)
+def tara(request: Request, baslangic: date = Form(...), bitis: date = Form(...)):
+    cfg = settings.load()
+    try:
+        pv = preview.build(cfg.zirvedata_path, baslangic, bitis, cfg.tahakkuk_paths)
+    except scanner.ScanError as exc:
+        return render(request, "partials/error.html", message=str(exc))
+    preview.store.put(pv)
+    log.info("Tarama: %s klasör, %s satır, %.2f sn", pv.folder_count, len(pv.rows), pv.seconds)
+    return render(request, "partials/preview.html", pv=pv)
+
+
+@app.post("/gonder", response_class=HTMLResponse)
+def gonder(request: Request, preview_id: str = Form(...), dosya: list[str] = Form(default=[])):
+    pv = preview.store.get(preview_id)
+    if pv is None:
+        return render(request, "partials/error.html", message="Önizlemenin süresi doldu, lütfen tekrar tarayın.")
+    if jobs.runner.is_busy():
+        return render(request, "partials/error.html", message="Devam eden bir gönderim var, bitmesini bekleyin.")
+    job_id = jobs.create_job(pv, set(dosya))
+    if job_id is None:
+        return render(request, "partials/error.html", message="Gönderilecek dosya seçilmedi.")
+    jobs.runner.start(job_id)
+    return render(request, "partials/job.html", job=jobs.status(job_id))
+
+
+@app.get("/is/{job_id}", response_class=HTMLResponse)
+def is_durum(request: Request, job_id: int):
+    return render(request, "partials/job.html", job=jobs.status(job_id))
+
+
+@app.post("/is/{job_id}/devam", response_class=HTMLResponse)
+def is_devam(request: Request, job_id: int):
+    if not jobs.runner.start(job_id):
+        return render(request, "partials/error.html", message="Devam eden bir gönderim var.")
+    return render(request, "partials/job.html", job=jobs.status(job_id))
+
+
+@app.post("/is/{job_id}/tekrar", response_class=HTMLResponse)
+def is_tekrar(request: Request, job_id: int):
+    if jobs.runner.is_busy():
+        return render(request, "partials/error.html", message="Devam eden bir gönderim var.")
+    jobs.retry_failed(job_id)
+    jobs.runner.start(job_id)
+    return render(request, "partials/job.html", job=jobs.status(job_id))
+
+
+@app.post("/is/{job_id}/durdur", response_class=HTMLResponse)
+def is_durdur(request: Request, job_id: int):
+    if jobs.runner.current_job == job_id:
+        jobs.runner.stop()
+    return render(request, "partials/job.html", job=jobs.status(job_id))
+
+
+# --- Mükellefler ---
+
+
+@app.get("/mukellefler", response_class=HTMLResponse)
+def mukellefler(request: Request, q: str = "", sayfa: int = 1, pasif: bool = False):
+    rows, total = mukellef_repo.search(q, sayfa, include_passive=pasif)
+    ctx = dict(rows=rows, total=total, q=q, sayfa=sayfa, pasif=pasif, pages=max(1, -(-total // 50)))
+    if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "mukellef-table":
+        return render(request, "partials/mukellef_table.html", **ctx)
+    return render(request, "mukellefler.html", active="mukellefler", **ctx)
+
+
+@app.get("/mukellefler/yeni", response_class=HTMLResponse)
+def mukellef_yeni(request: Request):
+    return render(request, "mukellef_form.html", active="mukellefler", m=MukellefInput(), mid=None, errors={})
+
+
+@app.get("/mukellefler/{mid}", response_class=HTMLResponse)
+def mukellef_duzenle(request: Request, mid: int):
+    row = mukellef_repo.get(mid)
+    if row is None:
+        return RedirectResponse("/mukellefler", 303)
+    m = MukellefInput(**{f: row[f] or "" for f in mukellef_repo.FIELDS})
+    return render(
+        request, "mukellef_form.html", active="mukellefler", m=m, mid=mid, aktif=row["aktif"], errors={}
+    )
+
+
+@app.post("/mukellefler/kaydet", response_class=HTMLResponse)
+def mukellef_kaydet(
+    request: Request,
+    mid: int | None = Form(None),
+    firma_unvani: str = Form(""),
+    vergi_no: str = Form(""),
+    tc_no: str = Form(""),
+    sgk_sicil_no: str = Form(""),
+    mail: str = Form(""),
+):
+    data = MukellefInput(firma_unvani, vergi_no, tc_no, sgk_sicil_no, mail)
+    try:
+        if mid:
+            mukellef_repo.update(mid, data)
+        else:
+            mukellef_repo.create(data)
+    except ValidationError as exc:
+        return render(
+            request, "mukellef_form.html", active="mukellefler", m=data, mid=mid, errors=exc.errors, aktif=1
+        )
+    return RedirectResponse("/mukellefler?q=" + quote(firma_unvani), 303)
+
+
+@app.post("/mukellefler/{mid}/aktif")
+def mukellef_aktif(mid: int, aktif: int = Form(...)):
+    mukellef_repo.set_active(mid, bool(aktif))
+    return RedirectResponse(f"/mukellefler/{mid}", 303)
+
+
+@app.get("/mukellefler-disa-aktar")
+def mukellef_disa_aktar():
+    content = excel_io.export_mukellefler()
+    filename = f"mukellefler_{date.today():%Y%m%d}.xlsx"
+    return Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/ice-aktar", response_class=HTMLResponse)
+def ice_aktar_page(request: Request):
+    return render(request, "ice_aktar.html", active="mukellefler")
+
+
+@app.post("/ice-aktar/onizle", response_class=HTMLResponse)
+def ice_aktar_onizle(request: Request, dosya: UploadFile):
+    try:
+        pv = excel_io.build_preview(dosya.file.read())
+    except excel_io.ExcelFormatError as exc:
+        return render(request, "partials/error.html", message=str(exc))
+    token = os.urandom(8).hex()
+    with _import_lock:
+        _import_previews.clear()  # tek kullanıcı: sadece son önizleme geçerli
+        _import_previews[token] = pv
+    return render(request, "partials/import_preview.html", pv=pv, token=token)
+
+
+@app.post("/ice-aktar/onayla", response_class=HTMLResponse)
+def ice_aktar_onayla(request: Request, token: str = Form(...)):
+    with _import_lock:
+        pv = _import_previews.pop(token, None)
+    if pv is None:
+        return render(request, "partials/error.html", message="Önizlemenin süresi doldu, dosyayı tekrar seçin.")
+    try:
+        added, updated = excel_io.apply_preview(pv)
+    except Exception as exc:
+        log.exception("İçe aktarma başarısız")
+        return render(request, "partials/error.html", message=f"İçe aktarma yapılamadı, hiçbir kayıt değişmedi: {exc}")
+    return render(request, "partials/import_done.html", added=added, updated=updated, skipped=pv.count("hatali"))
+
+
+# --- Eşleşmeyen klasörler ---
+
+
+@app.get("/eslesmeyenler", response_class=HTMLResponse)
+def eslesmeyenler(request: Request):
+    cfg = settings.load()
+    error = ""
+    items = []
+    try:
+        folders = scanner.list_person_folders(cfg.zirvedata_path)
+    except scanner.ScanError as exc:
+        folders, error = [], str(exc)
+    matcher = Matcher(mukellef_repo.for_matching(), mukellef_repo.manual_matches())
+    for entry in sorted(folders, key=lambda e: e.name.casefold()):
+        mid, how = matcher.match(entry.name)
+        if mid is None:
+            items.append((entry.name, how, matcher.suggestions(entry.name)))
+    return render(
+        request,
+        "eslesmeyenler.html",
+        active="eslesmeyenler",
+        items=items,
+        error=error,
+        total=len(folders),
+        manual=mukellef_repo.manual_match_rows(),
+        all_mukellef=mukellef_repo.all_rows(include_passive=False),
+    )
+
+
+@app.post("/eslesme")
+def eslesme_kaydet(klasor: str = Form(...), mukellef_id: int = Form(...)):
+    mukellef_repo.save_manual_match(klasor, mukellef_id)
+    return RedirectResponse("/eslesmeyenler", 303)
+
+
+@app.post("/eslesme/sil")
+def eslesme_sil(klasor_norm: str = Form(...)):
+    mukellef_repo.delete_manual_match(klasor_norm)
+    return RedirectResponse("/eslesmeyenler", 303)
+
+
+# --- Geçmiş ---
+
+
+def _history_rows(baslangic: str, bitis: str, q: str, durum: str):
+    where, params = ["date(COALESCE(k.sent_at, i.created_at)) BETWEEN ? AND ?"], [baslangic, bitis]
+    if q.strip():
+        where.append("(k.firma_unvani LIKE ? OR k.alicilar LIKE ?)")
+        params += [f"%{q.strip()}%"] * 2
+    if durum:
+        where.append("k.durum = ?")
+        params.append(durum)
+    with db.connect() as conn:
+        return conn.execute(
+            "SELECT k.*, i.baslangic, i.bitis, i.created_at AS is_tarihi FROM gonderim_kalem k "
+            "JOIN gonderim_isi i ON i.id = k.is_id WHERE " + " AND ".join(where) +
+            " ORDER BY k.id DESC LIMIT 1000",
+            params,
+        ).fetchall()
+
+
+@app.get("/gecmis", response_class=HTMLResponse)
+def gecmis(request: Request, baslangic: str = "", bitis: str = "", q: str = "", durum: str = ""):
+    today = date.today()
+    baslangic = baslangic or today.replace(day=1).isoformat()
+    bitis = bitis or today.isoformat()
+    rows = _history_rows(baslangic, bitis, q, durum)
+    return render(
+        request,
+        "gecmis.html",
+        active="gecmis",
+        rows=[(r, json.loads(r["dosyalar"])) for r in rows],
+        baslangic=baslangic,
+        bitis=bitis,
+        q=q,
+        durum=durum,
+        busy=jobs.runner.is_busy(),
+    )
+
+
+@app.get("/gecmis/disa-aktar")
+def gecmis_disa_aktar(baslangic: str, bitis: str, q: str = "", durum: str = ""):
+    rows = _history_rows(baslangic, bitis, q, durum)
+    labels = {"gonderildi": "Gönderildi", "hata": "Hata", "bekliyor": "Bekliyor"}
+    data = [
+        [
+            _trdate(r["sent_at"] or r["is_tarihi"]),
+            r["firma_unvani"],
+            r["alicilar"],
+            ", ".join(d["ad"] for d in json.loads(r["dosyalar"])),
+            labels.get(r["durum"], r["durum"]),
+            r["hata"],
+        ]
+        for r in rows
+    ]
+    content = excel_io.export_table(
+        "Gönderim Geçmişi", ["Tarih", "Firma", "Alıcılar", "Dosyalar", "Durum", "Hata"], data
+    )
+    return Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="gonderim_gecmisi_{baslangic}_{bitis}.xlsx"'},
+    )
+
+
+# --- Ayarlar ---
+
+
+def _folder_check(path: str, subpaths: list[str]) -> str:
+    if not path:
+        return ""
+    try:
+        folders = scanner.list_person_folders(path)
+    except scanner.ScanError as exc:
+        return "❌ " + str(exc)
+    sample = folders[:50]
+    counts = [
+        f"{sub}: {sum(1 for e in sample if scanner.resolve_subpath(e.path, scanner.split_subpath(sub)))}"
+        for sub in subpaths
+    ]
+    return (
+        f"✅ {len(folders)} kişi klasörü bulundu. Örneklenen {len(sample)} klasörde bulunan tahakkuk klasörü sayısı: "
+        + ", ".join(counts)
+    )
+
+
+def _settings_ctx(request: Request, cfg: settings.Settings, **extra) -> HTMLResponse:
+    connected = (
+        oauth.is_connected(cfg.azure_client_id, cfg.sender_email)
+        if cfg.mail_mode == "hotmail" and cfg.azure_client_id
+        else False
+    )
+    return render(
+        request,
+        "ayarlar.html",
+        active="ayarlar",
+        cfg=cfg,
+        connected=connected,
+        has_password=mailer.has_smtp_password(cfg.sender_email),
+        data_dir=str(settings.data_dir()),
+        folder_info=_folder_check(cfg.zirvedata_path, cfg.tahakkuk_paths),
+        **extra,
+    )
+
+
+@app.get("/ayarlar", response_class=HTMLResponse)
+def ayarlar(request: Request):
+    return _settings_ctx(request, settings.load())
+
+
+@app.post("/ayarlar", response_class=HTMLResponse)
+def ayarlar_kaydet(
+    request: Request,
+    zirvedata_path: str = Form(""),
+    tahakkuk_paths: str = Form(""),
+    mail_mode: str = Form("gmail"),
+    sender_email: str = Form(""),
+    gmail_password: str = Form(""),
+    smtp_password: str = Form(""),
+    sender_name: str = Form(""),
+    azure_client_id: str = Form(""),
+    smtp_host: str = Form(""),
+    smtp_port: int = Form(587),
+    smtp_security: str = Form("starttls"),
+    subject_template: str = Form(...),
+    body_template: str = Form(...),
+    send_delay_sec: float = Form(2.0),
+    max_mail_mb: float = Form(20.0),
+):
+    subpaths = ["/".join(scanner.split_subpath(line)) for line in tahakkuk_paths.splitlines()]
+    cfg = settings.Settings(
+        zirvedata_path=zirvedata_path.strip().strip('"'),
+        tahakkuk_paths=[s for s in subpaths if s] or list(scanner.DEFAULT_SUBPATHS),
+        mail_mode=mail_mode if mail_mode in ("gmail", "hotmail", "smtp") else "gmail",
+        sender_email=sender_email.strip(),
+        sender_name=sender_name.strip(),
+        azure_client_id=azure_client_id.strip(),
+        smtp_host=smtp_host.strip(),
+        smtp_port=smtp_port,
+        smtp_security=smtp_security if smtp_security in ("starttls", "ssl", "none") else "starttls",
+        subject_template=subject_template,
+        body_template=body_template.replace("\r\n", "\n"),
+        send_delay_sec=max(0.0, send_delay_sec),
+        max_mail_mb=min(max(1.0, max_mail_mb), 25.0),
+    )
+    settings.save(cfg)
+    # Gmail uygulama şifresi "abcd efgh ijkl mnop" biçiminde gösterilir; boşluklar şifrenin parçası değil
+    password = gmail_password.replace(" ", "") if cfg.mail_mode == "gmail" else smtp_password
+    password_error = ""
+    if password and cfg.mail_mode in ("gmail", "smtp"):
+        if not cfg.sender_email:
+            password_error = "Şifre kaydedilmedi: önce gönderen mail adresini girin."
+        else:
+            try:
+                mailer.set_smtp_password(cfg.sender_email, password)
+            except Exception as exc:
+                log.exception("Şifre kaydedilemedi")
+                password_error = f"Şifre kaydedilemedi: {exc}"
+    return _settings_ctx(request, cfg, saved=True, password_error=password_error)
+
+
+@app.post("/ayarlar/klasor-sec", response_class=HTMLResponse)
+def klasor_sec():
+    """Bilgisayarın kendi klasör seçme penceresini ayrı süreçte açar (tkinter ana iş parçacığında çalışmalı)."""
+    # Konsolsuz .exe'de stdout olmayabileceği için sonuç geçici dosyayla alınır
+    out_file = settings.data_dir() / "secilen_klasor.txt"
+    out_file.unlink(missing_ok=True)
+    base = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "app.main"]
+    try:
+        subprocess.run([*base, "--pick-folder", str(out_file)], timeout=600)
+        out = out_file.read_text(encoding="utf-8").strip() if out_file.exists() else ""
+    except Exception:
+        log.exception("Klasör seçme penceresi açılamadı")
+        out = ""
+    finally:
+        out_file.unlink(missing_ok=True)
+    return HTMLResponse(out)
+
+
+@app.post("/ayarlar/hesap-bagla", response_class=HTMLResponse)
+def hesap_bagla(request: Request):
+    cfg = settings.load()
+    try:
+        state = oauth.device_flow.start(cfg.azure_client_id)
+    except Exception as exc:
+        return render(request, "partials/error.html", message=f"Giriş başlatılamadı: {exc}")
+    return render(request, "partials/oauth.html", state=state)
+
+
+@app.get("/ayarlar/hesap-durum", response_class=HTMLResponse)
+def hesap_durum(request: Request):
+    return render(request, "partials/oauth.html", state=oauth.device_flow.state)
+
+
+@app.post("/ayarlar/hesap-kaldir")
+def hesap_kaldir():
+    cfg = settings.load()
+    try:
+        oauth.disconnect(cfg.azure_client_id)
+    except oauth.OAuthError:
+        pass
+    return RedirectResponse("/ayarlar", 303)
+
+
+@app.post("/ayarlar/test-mail", response_class=HTMLResponse)
+def test_mail(request: Request, alici: str = Form("")):
+    cfg = settings.load()
+    to = alici.strip() or cfg.sender_email
+    try:
+        msg = mailer.build_message(
+            cfg.sender_email,
+            cfg.sender_name,
+            [to],
+            "Tahakkuk Mail - Test",
+            "Bu bir test mailidir. Mail ayarlarınız çalışıyor.",
+            [],
+        )
+        with mailer.MailSession(cfg) as session:
+            session.send(msg)
+    except Exception as exc:
+        log.warning("Test maili gönderilemedi: %s", exc)
+        return render(request, "partials/error.html", message=f"Test maili gönderilemedi: {exc}")
+    return HTMLResponse(f'<p class="ok">Test maili {to} adresine gönderildi.</p>')
+
+
+# --- Başlatma ---
+
+
+def _setup_logging() -> None:
+    handler = RotatingFileHandler(settings.log_dir() / "app.log", maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    root.addHandler(handler)
+
+
+def _pick_folder(out_file: str) -> None:
+    import tkinter as tk
+    from tkinter import filedialog
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    path = filedialog.askdirectory(title="Zirvedata klasörünü seçin")
+    root.destroy()
+    with open(out_file, "w", encoding="utf-8") as fh:
+        fh.write(os.path.normpath(path) if path else "")
+
+
+def _port_in_use(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        return s.connect_ex((HOST, port)) == 0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--pick-folder", metavar="CIKTI_DOSYASI")
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    if args.pick_folder:
+        _pick_folder(args.pick_folder)
+        return
+
+    url = f"http://{HOST}:{PORT}/"
+    if _port_in_use(PORT):
+        # Uygulama zaten açık: sadece tarayıcıyı aç
+        webbrowser.open(url)
+        return
+
+    _setup_logging()
+    log.info("Uygulama başlatılıyor (sürüm %s)", __version__)
+    if sys.stdout is not None:
+        # Terminalden çalıştırıldığında programın açık olduğu belli olsun (.exe'de konsol yok)
+        print(f"Tahakkuk Mail çalışıyor: {url}")
+        print("Bu pencere açık kaldığı sürece program çalışır. Kapatmak için Ctrl+C.", flush=True)
+    if not args.no_browser:
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+
+    import uvicorn
+
+    # PyInstaller --noconsole ile stdout olmadığından uvicorn'un konsol loglaması kapatılır
+    uvicorn.run(app, host=HOST, port=PORT, log_config=None, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

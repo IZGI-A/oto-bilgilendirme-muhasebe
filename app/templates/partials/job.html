@@ -1,0 +1,29 @@
+{% if job %}
+{% set done = job.gonderildi + job.hata %}
+<div class="card" id="job-card"
+     {% if job.running %}hx-get="/is/{{ job.id }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <h2>
+    Gönderim: {{ job.baslangic|trdate }} - {{ job.bitis|trdate }}
+    {% if job.running %}<span class="badge b-info">Gönderiliyor</span>
+    {% elif job.durum == 'tamamlandi' %}<span class="badge b-ok">Tamamlandı</span>
+    {% else %}<span class="badge b-warn">Durduruldu</span>{% endif %}
+  </h2>
+  <div class="progress"><div style="width: {{ (done * 100 / job.toplam) if job.toplam else 0 }}%"></div></div>
+  <div class="stats">
+    <div class="stat"><b>{{ done }} / {{ job.toplam }}</b>İşlenen mükellef</div>
+    <div class="stat"><b style="color:var(--ok)">{{ job.gonderildi }}</b>Gönderildi</div>
+    <div class="stat"><b style="color:var(--err)">{{ job.hata }}</b>Hata</div>
+    <div class="stat"><b>{{ job.bekliyor }}</b>Bekliyor</div>
+  </div>
+  {% if job.mesaj and not job.running %}<div class="alert {{ 'warn' if job.bekliyor else 'info' }}">{{ job.mesaj }}</div>{% endif %}
+  <div class="row">
+    {% if job.running %}
+      <button class="danger" hx-post="/is/{{ job.id }}/durdur" hx-target="#job-card" hx-swap="outerHTML">Durdur</button>
+    {% else %}
+      {% if job.bekliyor %}<button hx-post="/is/{{ job.id }}/devam" hx-target="#job-card" hx-swap="outerHTML">Kalanlara devam et</button>{% endif %}
+      {% if job.hata %}<button class="secondary" hx-post="/is/{{ job.id }}/tekrar" hx-target="#job-card" hx-swap="outerHTML">Hatalıları tekrar dene</button>{% endif %}
+      <a class="btn secondary" href="/gecmis">Ayrıntılar (Geçmiş)</a>
+    {% endif %}
+  </div>
+</div>
+{% endif %}

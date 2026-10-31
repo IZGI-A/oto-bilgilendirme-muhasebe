@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+{% set labels = {'gonderildi': ('b-ok', 'Gönderildi'), 'hata': ('b-err', 'Hata'), 'bekliyor': ('b-warn', 'Bekliyor')} %}
+<h1>Gönderim geçmişi</h1>
+<div class="card">
+  <form method="get" class="row" style="margin-bottom:16px">
+    <div><label>Başlangıç</label><input type="date" name="baslangic" value="{{ baslangic }}"></div>
+    <div><label>Bitiş</label><input type="date" name="bitis" value="{{ bitis }}"></div>
+    <div><label>Firma / mail</label><input type="search" name="q" value="{{ q }}"></div>
+    <div><label>Durum</label>
+      <select name="durum">
+        <option value="">Tümü</option>
+        {% for k, v in labels.items() %}<option value="{{ k }}" {{ 'selected' if durum == k }}>{{ v[1] }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><button type="submit">Filtrele</button></div>
+    <div><a class="btn secondary" href="/gecmis/disa-aktar?baslangic={{ baslangic }}&bitis={{ bitis }}&q={{ q|urlencode }}&durum={{ durum }}">Excel'e aktar</a></div>
+  </form>
+  <table>
+    <thead><tr><th>Tarih</th><th>Firma</th><th>Alıcılar</th><th>Dosyalar</th><th>Dönem</th><th>Durum</th></tr></thead>
+    <tbody>
+    {% for r, files in rows %}
+      <tr>
+        <td>{{ (r.sent_at or r.is_tarihi)|trdate }}</td>
+        <td>{{ r.firma_unvani }}</td>
+        <td>{{ r.alicilar }}</td>
+        <td>{% for f in files %}{{ f.ad }}<br>{% endfor %}</td>
+        <td>{{ r.baslangic|trdate }} - {{ r.bitis|trdate }}</td>
+        <td>
+          <span class="badge {{ labels[r.durum][0] }}">{{ labels[r.durum][1] }}</span>
+          {% if r.hata %}<br><small class="err-text">{{ r.hata }}</small>{% endif %}
+          {% if r.durum == 'hata' and not busy %}
+          <form method="post" hx-post="/is/{{ r.is_id }}/tekrar" hx-target="this" hx-swap="outerHTML" style="margin-top:4px">
+            <button type="submit" class="secondary">Bu işteki hatalıları tekrar dene</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">Bu aralıkta kayıt yok.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Excel'den içe aktar</h1>
+<div class="card">
+  <p>Excel dosyasının ilk sayfasında şu sütunlar olmalı: <b>Firma Ünvanı, Vergi No, TC Kimlik No, SGK Sicil No, Mail Adresi</b>.</p>
+  <ul class="muted">
+    <li>Kayıtlar vergi no ile, vergi no yoksa TC kimlik no ile eşleştirilir. Var olan kayıt güncellenir, olmayan eklenir.</li>
+    <li>Excel'deki boş hücreler mevcut bilgiyi silmez.</li>
+    <li>Değişiklikler siz onaylamadan kaydedilmez. Hatalı satırlar atlanır.</li>
+  </ul>
+  <form hx-post="/ice-aktar/onizle" hx-target="#import-result" hx-encoding="multipart/form-data" hx-indicator="#imp-ind" class="row">
+    <input type="file" name="dosya" accept=".xlsx,.xlsm" required>
+    <button type="submit">Önizle</button>
+    <span id="imp-ind" class="htmx-indicator muted">Okunuyor…</span>
+  </form>
+</div>
+<div id="import-result"></div>
+{% endblock %}

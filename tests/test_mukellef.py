@@ -1,0 +1,93 @@
+import io
+
+import pytest
+from openpyxl import Workbook
+
+from app import excel_io, mukellef_repo
+from app.mukellef_repo import MukellefInput, ValidationError
+
+VALID_TC = "10000000146"
+
+
+def test_tckn_validation():
+    assert mukellef_repo.is_valid_tckn(VALID_TC)
+    assert not mukellef_repo.is_valid_tckn("10000000145")
+    assert not mukellef_repo.is_valid_tckn("01234567890")
+
+
+def test_create_validation_and_unique():
+    mid = mukellef_repo.create(MukellefInput("ABC LTD", "0123456789", "", "", "a@b.com, c@d.com"))
+    row = mukellef_repo.get(mid)
+    assert row["vergi_no"] == "0123456789"
+    assert row["mail"] == "a@b.com; c@d.com"
+    with pytest.raises(ValidationError) as e:
+        mukellef_repo.create(MukellefInput("Başka", "0123456789"))
+    assert "vergi_no" in e.value.errors
+    with pytest.raises(ValidationError) as e:
+        mukellef_repo.create(MukellefInput("X", "", "", "", "gecersiz-mail"))
+    assert set(e.value.errors) == {"vergi_no", "mail"}
+
+
+def _xlsx(rows, headers=("Firma Ünvanı", "Vergi No", "TC Kimlik No", "SGK Sicil No", "Mail Adresi")) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.append(list(headers))
+    for r in rows:
+        ws.append(list(r))
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_import_preview_and_apply():
+    mukellef_repo.create(MukellefInput("MEVCUT FİRMA", "1111111111", "", "", "eski@firma.com"))
+    content = _xlsx(
+        [
+            ("YENİ FİRMA", 123456789, None, "SGK1", "yeni@firma.com"),  # baştaki sıfır silinmiş VKN
+            ("MEVCUT FİRMA", "1111111111", None, None, "yeni@mevcut.com"),
+            ("BOŞ HÜCRE", "1111111111", None, None, None),  # dosya içinde tekrar
+            ("HATALI", "12", None, None, "x@y.com"),
+            ("ŞAHIS", None, float(VALID_TC), None, None),
+            (None, None, None, None, None),  # boş satır atlanır
+        ]
+    )
+    pv = excel_io.build_preview(content)
+    durumlar = [(r.satir, r.durum) for r in pv.rows]
+    assert durumlar == [(2, "yeni"), (3, "guncelle"), (4, "hatali"), (5, "hatali"), (6, "yeni")]
+    assert pv.rows[0].data.vergi_no == "0123456789"
+    assert pv.rows[4].data.tc_no == VALID_TC
+
+    added, updated = excel_io.apply_preview(pv)
+    assert (added, updated) == (2, 1)
+    rows, total = mukellef_repo.search("")
+    assert total == 3
+    assert mukellef_repo.search("mevcut")[0][0]["mail"] == "yeni@mevcut.com"
+
+
+def test_import_empty_cells_keep_existing_values():
+    mukellef_repo.create(MukellefInput("FİRMA", "2222222222", "", "SGK9", "a@b.com"))
+    pv = excel_io.build_preview(_xlsx([("FİRMA", "2222222222", None, None, None)]))
+    assert pv.rows[0].durum == "ayni"
+
+
+def test_import_is_atomic(monkeypatch):
+    pv = excel_io.build_preview(_xlsx([("A", "3333333333", None, None, None), ("B", "4444444444", None, None, None)]))
+    # Önizlemeden sonra başka bir yoldan aynı vergi no eklenirse transaction tamamen geri alınmalı
+    mukellef_repo.create(MukellefInput("ARA KAYIT", "4444444444"))
+    with pytest.raises(Exception):
+        excel_io.apply_preview(pv)
+    assert mukellef_repo.search("")[1] == 1
+
+
+def test_import_bad_header():
+    with pytest.raises(excel_io.ExcelFormatError):
+        excel_io.build_preview(_xlsx([("a", "b", "c")], headers=("x", "y", "z")))
+    with pytest.raises(excel_io.ExcelFormatError):
+        excel_io.build_preview(b"not an excel file")
+
+
+def test_export_roundtrip():
+    mukellef_repo.create(MukellefInput("FİRMA 1", "0000000001", "", "", "a@b.com"))
+    mukellef_repo.create(MukellefInput("FİRMA 2", "", VALID_TC, "001", ""))
+    pv = excel_io.build_preview(excel_io.export_mukellefler())
+    assert [r.durum for r in pv.rows] == ["ayni", "ayni"]

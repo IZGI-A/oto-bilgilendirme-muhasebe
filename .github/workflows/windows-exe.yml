@@ -1,0 +1,71 @@
+# Windows'ta testleri çalıştırır, TahakkukMail.exe'yi derler ve indirilebilir hale getirir.
+# - main dalına her gönderimde: Actions sekmesinde "TahakkukMail" adlı indirilebilir dosya
+# - v ile başlayan etiketlerde (ör. v0.1.0): Releases sayfasında sürüm olarak yayınlanır
+name: Windows exe derle
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Bağımlılıkları kur
+        run: python -m pip install -r requirements.txt
+
+      - name: Testler
+        run: python -m pytest -q
+
+      - name: exe derle
+        run: pyinstaller --noconfirm build.spec
+
+      - name: exe açılıyor mu? (duman testi)
+        shell: pwsh
+        run: |
+          $env:TAHAKKUK_DATA_DIR = Join-Path $env:RUNNER_TEMP "smoke"
+          $p = Start-Process -FilePath "dist\TahakkukMail.exe" -ArgumentList "--no-browser" -PassThru
+          $ok = $false
+          foreach ($i in 1..60) {
+            Start-Sleep -Milliseconds 500
+            try {
+              $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:8765/ayarlar
+              if ($r.StatusCode -eq 200) { $ok = $true; break }
+            } catch {}
+          }
+          foreach ($path in "/", "/mukellefler", "/eslesmeyenler", "/gecmis", "/static/htmx.min.js") {
+            if ($ok) {
+              $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:8765$path"
+              Write-Host "$($r.StatusCode) $path"
+              if ($r.StatusCode -ne 200) { $ok = $false }
+            }
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) {
+            Get-Content (Join-Path $env:TAHAKKUK_DATA_DIR "logs\app.log") -ErrorAction SilentlyContinue
+            throw "exe başlatılamadı veya sayfalar yanıt vermedi"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TahakkukMail
+          path: dist/TahakkukMail.exe
+          retention-days: 90
+
+      - name: Sürüm olarak yayınla
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/TahakkukMail.exe

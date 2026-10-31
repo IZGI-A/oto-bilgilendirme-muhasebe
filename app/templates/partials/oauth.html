@@ -1,0 +1,13 @@
+<div id="oauth-box" {% if state.status == 'bekliyor' %}hx-get="/ayarlar/hesap-durum" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if state.status == 'bekliyor' %}
+    <div class="alert info">
+      1. <a href="{{ state.verification_uri }}" target="_blank" rel="noopener">{{ state.verification_uri }}</a> adresini açın.<br>
+      2. Şu kodu girin: <b style="font-size:18px;letter-spacing:2px">{{ state.user_code }}</b><br>
+      3. Hotmail hesabınızla giriş yapıp izin verin. Bu sayfa otomatik güncellenecek.
+    </div>
+  {% elif state.status == 'basarili' %}
+    <p class="ok">Hesap bağlandı{% if state.account %}: {{ state.account }}{% endif %}. Sayfayı yenileyip test maili gönderebilirsiniz.</p>
+  {% elif state.status == 'hata' %}
+    <div class="alert err">Giriş başarısız: {{ state.message }}</div>
+  {% endif %}
+</div>

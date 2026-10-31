@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Tahakkuk Gönderimi</h1>
+
+{% if not cfg.zirvedata_path or not cfg.sender_email %}
+<div class="alert warn">
+  Başlamadan önce <a href="/ayarlar">Ayarlar</a> sayfasından Zirvedata klasörünü ve mail hesabını ayarlayın.
+</div>
+{% endif %}
+
+<div id="job">
+  {% if current_job %}
+    <div hx-get="/is/{{ current_job }}" hx-trigger="load" hx-swap="outerHTML"></div>
+  {% else %}
+    {% for job in unfinished %}
+    <div class="alert warn">
+      {{ job.baslangic|trdate }} - {{ job.bitis|trdate }} dönemi için yarım kalan bir gönderim var
+      ({{ job.bekliyor }} mükellef bekliyor{% if job.mesaj %}: {{ job.mesaj }}{% endif %}).
+      <button class="secondary" hx-post="/is/{{ job.id }}/devam" hx-target="#job">Devam et</button>
+    </div>
+    {% endfor %}
+  {% endif %}
+</div>
+
+<div class="card">
+  <form hx-post="/tara" hx-target="#preview" hx-indicator="#scan-ind" class="row">
+    <div>
+      <label for="baslangic">Başlangıç tarihi</label>
+      <input type="date" id="baslangic" name="baslangic" value="{{ start }}" required>
+    </div>
+    <div>
+      <label for="bitis">Bitiş tarihi</label>
+      <input type="date" id="bitis" name="bitis" value="{{ end }}" required>
+    </div>
+    <div>
+      <button type="submit">Tara</button>
+      <span id="scan-ind" class="htmx-indicator muted">Klasörler taranıyor…</span>
+    </div>
+  </form>
+  <p class="muted" style="margin:10px 0 0">Değiştirilme tarihi bu aralıkta olan tahakkuk dosyaları listelenir. Gönderim yapılmadan önce onayınız istenir.</p>
+</div>
+
+<div id="preview"></div>
+{% endblock %}

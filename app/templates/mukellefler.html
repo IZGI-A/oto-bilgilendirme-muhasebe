@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Mükellefler</h1>
+<div class="card">
+  <div class="toolbar">
+    <form class="row" hx-get="/mukellefler" hx-target="#mukellef-table" hx-trigger="input changed delay:250ms from:#q, change from:#pasif, submit" hx-push-url="true">
+      <input type="search" id="q" name="q" value="{{ q }}" placeholder="Ünvan, vergi no, TC no veya mail ara" style="width:320px">
+      <label style="margin:0;font-weight:400"><input type="checkbox" id="pasif" name="pasif" value="true" {{ 'checked' if pasif }}> Pasifleri de göster</label>
+    </form>
+    <div class="row">
+      <a class="btn" href="/mukellefler/yeni">+ Yeni mükellef</a>
+      <a class="btn secondary" href="/ice-aktar">Excel'den içe aktar</a>
+      <a class="btn secondary" href="/mukellefler-disa-aktar">Excel'e dışa aktar</a>
+    </div>
+  </div>
+  <div id="mukellef-table">
+    {% include "partials/mukellef_table.html" %}
+  </div>
+</div>
+{% endblock %}

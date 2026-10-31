@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Ayarlar</h1>
+{% if saved %}<p class="ok">Ayarlar kaydedildi.</p>{% endif %}
+{% if password_error %}<div class="alert err">{{ password_error }}</div>{% endif %}
+
+<form method="post" action="/ayarlar">
+<div class="card">
+  <h2>Klasörler</h2>
+  <div class="field">
+    <label for="zirvedata_path">Zirvedata klasörü</label>
+    <div class="row" style="flex-wrap:nowrap">
+      <input class="wide" type="text" id="zirvedata_path" name="zirvedata_path" value="{{ cfg.zirvedata_path }}" placeholder="Z:\zirvenet\zirvedata">
+      <button type="button" class="secondary" hx-post="/ayarlar/klasor-sec" hx-swap="none"
+              hx-on::after-request="if(event.detail.xhr.responseText) document.getElementById('zirvedata_path').value = event.detail.xhr.responseText">Gözat…</button>
+    </div>
+    <small>Altında kişi adlarıyla klasörler bulunan klasör (ör. <code>AHMET_YILMAZ</code>).</small>
+    {% if folder_info %}<div style="margin-top:6px">{{ folder_info }}</div>{% endif %}
+  </div>
+  <div class="field">
+    <label for="tahakkuk_paths">Tahakkuk klasörleri</label>
+    <textarea id="tahakkuk_paths" name="tahakkuk_paths" style="min-height:70px">{{ cfg.tahakkuk_paths|join('\n') }}</textarea>
+    <small>Her satıra bir klasör yolu, kişi klasörüne göre yazılır. Hepsi taranır, alt klasörleri dahil. Büyük/küçük harf ve Türkçe karakter farkı önemsizdir.</small>
+  </div>
+  <p class="muted" style="margin:0">Uygulama verileri: <code>{{ data_dir }}</code></p>
+</div>
+
+<div class="card">
+  <h2>Mail hesabı</h2>
+  <div class="grid2">
+    <div class="field">
+      <label for="sender_email">Gönderen mail adresi</label>
+      <input class="wide" type="email" id="sender_email" name="sender_email" value="{{ cfg.sender_email }}" placeholder="sirket@gmail.com">
+    </div>
+    <div class="field">
+      <label for="sender_name">Gönderen adı</label>
+      <input class="wide" type="text" id="sender_name" name="sender_name" value="{{ cfg.sender_name }}" placeholder="Şirket Adı Mali Müşavirlik">
+      <small>Alıcının gelen kutusunda görünen ad.</small>
+    </div>
+  </div>
+  <div class="field">
+    <label>Gönderim yöntemi</label>
+    <label style="font-weight:400"><input type="radio" name="mail_mode" value="gmail" {{ 'checked' if cfg.mail_mode == 'gmail' }} onchange="toggleMode()"> Gmail</label>
+    <label style="font-weight:400"><input type="radio" name="mail_mode" value="hotmail" {{ 'checked' if cfg.mail_mode == 'hotmail' }} onchange="toggleMode()"> Hotmail / Outlook.com (Microsoft girişi, Azure kaydı gerekir)</label>
+    <label style="font-weight:400"><input type="radio" name="mail_mode" value="smtp" {{ 'checked' if cfg.mail_mode == 'smtp' }} onchange="toggleMode()"> Diğer SMTP sunucusu (şirket / hosting maili)</label>
+  </div>
+
+  <div id="mode-gmail">
+    <div class="field">
+      <label for="gmail_password">Gmail uygulama şifresi
+        {% if cfg.mail_mode == 'gmail' and has_password %}<span class="badge b-ok">kayıtlı</span>{% endif %}</label>
+      <input type="password" id="gmail_password" name="gmail_password" autocomplete="new-password" style="width:280px"
+             placeholder="{{ 'Değiştirmek için yeni şifreyi girin' if cfg.mail_mode == 'gmail' and has_password else 'abcd efgh ijkl mnop' }}">
+      <small style="display:block;margin-top:4px">
+        Google hesabınızın normal şifresi değil, 16 harfli <b>uygulama şifresi</b>.
+        Oluşturmak için: 2 Adımlı Doğrulamayı açın → <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> → ad olarak "Tahakkuk Mail" yazıp Oluştur.
+        Şifre bu bilgisayarın şifreli kasasında saklanır.
+      </small>
+    </div>
+  </div>
+
+  <div id="mode-hotmail">
+    <div class="field">
+      <label for="azure_client_id">Azure uygulama kimliği (Client ID)</label>
+      <input class="wide" type="text" id="azure_client_id" name="azure_client_id" value="{{ cfg.azure_client_id }}" placeholder="00000000-0000-0000-0000-000000000000">
+      <small>Nasıl alınacağı KURULUM.md dosyasında anlatılıyor.</small>
+    </div>
+  </div>
+
+  <div id="mode-smtp">
+    <div class="grid2">
+      <div class="field">
+        <label for="smtp_host">SMTP sunucusu</label>
+        <input class="wide" type="text" id="smtp_host" name="smtp_host" value="{{ cfg.smtp_host }}" placeholder="smtp.gmail.com">
+      </div>
+      <div class="field row" style="align-items:flex-start">
+        <div><label for="smtp_port">Port</label><input type="number" id="smtp_port" name="smtp_port" value="{{ cfg.smtp_port }}" style="width:90px"></div>
+        <div><label for="smtp_security">Güvenlik</label>
+          <select id="smtp_security" name="smtp_security">
+            <option value="starttls" {{ 'selected' if cfg.smtp_security == 'starttls' }}>STARTTLS (587)</option>
+            <option value="ssl" {{ 'selected' if cfg.smtp_security == 'ssl' }}>SSL (465)</option>
+            <option value="none" {{ 'selected' if cfg.smtp_security == 'none' }}>Yok</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="field">
+      <label for="smtp_password">SMTP şifresi
+        {% if cfg.mail_mode == 'smtp' and has_password %}<span class="badge b-ok">kayıtlı</span>{% endif %}</label>
+      <input type="password" id="smtp_password" name="smtp_password" autocomplete="new-password" style="width:280px"
+             placeholder="{{ 'Değiştirmek için yeni şifreyi girin' if cfg.mail_mode == 'smtp' and has_password else '' }}">
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Mail şablonu</h2>
+  <div class="field">
+    <label for="subject_template">Konu</label>
+    <input class="wide" type="text" id="subject_template" name="subject_template" value="{{ cfg.subject_template }}" required>
+  </div>
+  <div class="field">
+    <label for="body_template">İçerik</label>
+    <textarea id="body_template" name="body_template" required>{{ cfg.body_template }}</textarea>
+    <small>Kullanılabilir alanlar: <code>{firma}</code> <code>{baslangic}</code> <code>{bitis}</code> <code>{dosya_listesi}</code></small>
+  </div>
+  <div class="grid2">
+    <div class="field">
+      <label for="send_delay_sec">Mailler arası bekleme (saniye)</label>
+      <input type="number" step="0.5" min="0" id="send_delay_sec" name="send_delay_sec" value="{{ cfg.send_delay_sec }}">
+      <small>Mail sağlayıcısının toplu gönderim korumasına takılmamak için.</small>
+    </div>
+    <div class="field">
+      <label for="max_mail_mb">Mail başına en fazla ek boyutu (MB)</label>
+      <input type="number" step="1" min="1" max="25" id="max_mail_mb" name="max_mail_mb" value="{{ cfg.max_mail_mb }}">
+      <small>Aşılırsa ekler birden fazla maile bölünür.</small>
+    </div>
+  </div>
+</div>
+<p><button type="submit">Ayarları kaydet</button></p>
+</form>
+
+<div class="card">
+  <h2>Mail testi</h2>
+  {% if cfg.mail_mode in ('gmail', 'smtp') and not has_password %}
+    <div class="alert warn">Şifre henüz kaydedilmedi. Yukarıdaki şifre alanını doldurup <b>Ayarları kaydet</b>'e basın.</div>
+  {% endif %}
+  {% if cfg.mail_mode == 'hotmail' %}
+    {% if connected %}
+      <p class="ok">Hotmail hesabı bağlı ({{ cfg.sender_email }}).</p>
+      <form method="post" action="/ayarlar/hesap-kaldir" style="margin-bottom:12px"><button class="secondary" type="submit">Bağlantıyı kaldır</button></form>
+    {% elif not cfg.azure_client_id or not cfg.sender_email %}
+      <div class="alert warn">Önce gönderen mail adresini ve Azure Client ID'yi girip ayarları kaydedin.</div>
+    {% else %}
+      <p>Hotmail hesabı henüz bağlı değil.</p>
+      <button hx-post="/ayarlar/hesap-bagla" hx-target="#oauth-box" hx-swap="outerHTML" style="margin-bottom:12px">Hesabı bağla</button>
+    {% endif %}
+    <div id="oauth-box"></div>
+  {% endif %}
+  <form hx-post="/ayarlar/test-mail" hx-target="#test-result" hx-indicator="#test-ind" class="row">
+    <div>
+      <label for="alici">Test maili alıcısı</label>
+      <input type="email" id="alici" name="alici" placeholder="{{ cfg.sender_email or 'ornek@mail.com' }}">
+    </div>
+    <button type="submit" class="secondary">Test maili gönder</button>
+    <span id="test-ind" class="htmx-indicator muted">Gönderiliyor…</span>
+  </form>
+  <div id="test-result" style="margin-top:12px"></div>
+</div>
+
+<script>
+  function toggleMode() {
+    const checked = document.querySelector('input[name=mail_mode]:checked');
+    const mode = checked ? checked.value : 'gmail';
+    for (const m of ['gmail', 'hotmail', 'smtp']) {
+      document.getElementById('mode-' + m).style.display = mode === m ? '' : 'none';
+    }
+  }
+  toggleMode();
+</script>
+{% endblock %}

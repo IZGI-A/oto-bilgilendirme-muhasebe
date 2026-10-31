@@ -1,0 +1,86 @@
+{% set labels = {
+  'hazir': ('b-ok', 'Hazır'),
+  'mail_yok': ('b-warn', 'Mail adresi yok'),
+  'eslesmedi': ('b-err', 'Eşleşmedi'),
+  'gonderildi': ('b-info', 'Daha önce gönderildi'),
+} %}
+<div class="card">
+  <h2>Önizleme: {{ pv.start|trdate }} - {{ pv.end|trdate }}</h2>
+  <div class="stats">
+    <div class="stat"><b>{{ pv.count('hazir') }}</b>Gönderime hazır</div>
+    <div class="stat"><b>{{ pv.count('gonderildi') }}</b>Daha önce gönderilmiş</div>
+    <div class="stat"><b>{{ pv.count('mail_yok') }}</b>Mail adresi yok</div>
+    <div class="stat"><b>{{ pv.count('eslesmedi') }}</b>Eşleşmeyen klasör</div>
+    <div class="stat"><b>{{ pv.folder_count }}</b>Taranan klasör ({{ '%.1f'|format(pv.seconds) }} sn)</div>
+  </div>
+
+  {% if pv.count('eslesmedi') %}
+  <div class="alert warn">Eşleşmeyen klasörlerdeki dosyalar gönderilmez. <a href="/eslesmeyenler">Eşleşmeyen Klasörler</a> sayfasından mükellefe bağlayıp tekrar tarayın.</div>
+  {% endif %}
+  {% if pv.folder_errors %}
+  <div class="alert err">Bazı klasörler okunamadı:<br>{% for e in pv.folder_errors[:10] %}{{ e }}<br>{% endfor %}</div>
+  {% endif %}
+  {% if pv.missing_tahakkuk %}
+  <details class="muted" style="margin-bottom:12px">
+    <summary>{{ pv.missing_tahakkuk|length }} kişi klasöründe tahakkuk klasörü bulunamadı</summary>
+    {{ pv.missing_tahakkuk|join(', ') }}
+  </details>
+  {% endif %}
+
+  {% if not pv.rows %}
+    <p class="muted">Bu tarih aralığında değiştirilmiş tahakkuk dosyası bulunamadı.</p>
+  {% else %}
+  <form hx-post="/gonder" hx-target="#job" hx-swap="innerHTML"
+        hx-confirm="Seçilen dosyalar mükelleflere mail olarak gönderilecek. Onaylıyor musunuz?"
+        hx-on::after-request="if(event.detail.successful) window.scrollTo({top:0, behavior:'smooth'})">
+    <input type="hidden" name="preview_id" value="{{ pv.id }}">
+    <table>
+      <thead>
+        <tr><th style="width:28px"><input type="checkbox" title="Tümünü seç" onchange="document.querySelectorAll('.file-cb:not(:disabled)').forEach(c => c.checked = this.checked); updateCount()"></th>
+            <th>Mükellef / Klasör</th><th>Alıcı</th><th>Dosyalar</th><th>Durum</th></tr>
+      </thead>
+      <tbody>
+      {% for row in pv.rows %}
+        {% set sendable = row.mukellef is not none and row.recipients %}
+        <tr class="{{ 'muted-row' if not sendable }}">
+          <td><input type="checkbox" {{ 'disabled' if not sendable }}
+                     {{ 'checked' if sendable and row.files|selectattr('sent_at', 'none')|list }}
+                     onchange="this.closest('tr').querySelectorAll('.file-cb').forEach(c => c.checked = this.checked); updateCount()"></td>
+          <td>
+            {% if row.mukellef %}<b>{{ row.mukellef.firma_unvani }}</b><br>{% endif %}
+            <span class="muted">📁 {{ row.folders|join(', ') }}</span>
+          </td>
+          <td>{% for m in row.recipients %}{{ m }}<br>{% else %}<span class="muted">-</span>{% endfor %}</td>
+          <td>
+            <ul class="files">
+            {% for f in row.files %}
+              <li>
+                <input type="checkbox" class="file-cb" name="dosya" value="{{ f.id }}" onchange="updateCount()"
+                       {{ 'disabled' if not sendable }} {{ 'checked' if sendable and not f.sent_at }}>
+                <span>{{ f.info.name }}</span>
+                <span class="meta">{{ f.info.folder }} · {{ f.info.size|filesize }} · {{ f.info.mtime|ts }}{% if f.sent_at %} · <span class="badge b-info">gönderildi {{ f.sent_at|trdate }}</span>{% endif %}</span>
+              </li>
+            {% endfor %}
+            </ul>
+          </td>
+          <td><span class="badge {{ labels[row.status][0] }}">{{ labels[row.status][1] }}</span>
+              {% if row.status == 'eslesmedi' and row.note != 'eşleşmedi' %}<br><small class="muted">{{ row.note }}</small>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="sticky-actions">
+      <button type="submit" id="send-btn">Seçilenleri gönder</button>
+      <span id="sel-count" class="muted"></span>
+    </div>
+  </form>
+  <script>
+    function updateCount() {
+      const n = document.querySelectorAll('.file-cb:checked').length;
+      document.getElementById('sel-count').textContent = n + ' dosya seçili';
+      document.getElementById('send-btn').disabled = n === 0;
+    }
+    updateCount();
+  </script>
+  {% endif %}
+</div>
