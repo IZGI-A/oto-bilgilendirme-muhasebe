@@ -4,7 +4,9 @@
 
 1. Son sürümü indirin: https://github.com/IZGI-A/oto-bilgilendirme-muhasebe/releases/latest/download/TahakkukMail.exe
    ve bilgisayarda kalıcı bir yere kopyalayın (ör. `C:\TahakkukMail\`).
-2. Çift tıklayın. Tarayıcıda program sayfası açılır (`http://127.0.0.1:8765`).
+2. Çift tıklayın. Tarayıcıda program sayfası açılır: **http://tahakkukmail.localhost**
+   Bu adres sadece bu bilgisayarda çalışır, internete açık değildir. Tarayıcıda yer imlerine ekleyebilirsiniz.
+   Bilgisayarda 80 portunu kullanan başka bir program varsa adres `http://tahakkukmail.localhost:8765` olur.
 3. Tarayıcı sekmesini kapatsanız bile program arka planda çalışmaya devam eder. Sayfayı tekrar açmak için `.exe`'ye yeniden çift tıklamanız yeterli.
 4. Masaüstüne kısayol: `.exe`'ye sağ tıklayın → *Gönder* → *Masaüstü (kısayol oluştur)*.
 

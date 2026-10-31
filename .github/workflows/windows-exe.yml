@@ -39,17 +39,23 @@ jobs:
         run: |
           $env:TAHAKKUK_DATA_DIR = Join-Path $env:RUNNER_TEMP "smoke"
           $p = Start-Process -FilePath "dist\TahakkukMail.exe" -ArgumentList "--no-browser" -PassThru
+          # Program önce 80, olmazsa 8765 portunu kullanır
           $ok = $false
+          $base = ""
           foreach ($i in 1..60) {
             Start-Sleep -Milliseconds 500
-            try {
-              $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:8765/ayarlar
-              if ($r.StatusCode -eq 200) { $ok = $true; break }
-            } catch {}
+            foreach ($port in 80, 8765) {
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$port/_tahakkukmail"
+                if ($r.Content -eq "tahakkukmail") { $ok = $true; $base = "http://127.0.0.1:$port"; break }
+              } catch {}
+            }
+            if ($ok) { break }
           }
-          foreach ($path in "/", "/mukellefler", "/eslesmeyenler", "/gecmis", "/static/htmx.min.js") {
+          Write-Host "Program adresi: $base"
+          foreach ($path in "/", "/mukellefler", "/eslesmeyenler", "/gecmis", "/ayarlar", "/static/htmx.min.js") {
             if ($ok) {
-              $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:8765$path"
+              $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "$base$path"
               Write-Host "$($r.StatusCode) $path"
               if ($r.StatusCode -ne 200) { $ok = $false }
             }

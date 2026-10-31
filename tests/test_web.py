@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import mailer, mukellef_repo, settings
-from app.main import app
+from app.main import APP_ID, PING_PATH, app, app_url
 from app.mukellef_repo import MukellefInput
 from tests.conftest import make_file
 
@@ -84,3 +84,9 @@ def test_export_download(client):
     mukellef_repo.create(MukellefInput("FİRMA", "0000000001"))
     r = client.get("/mukellefler-disa-aktar")
     assert r.status_code == 200 and r.content[:2] == b"PK"
+
+
+def test_ping_and_url(client):
+    assert client.get(PING_PATH).text == APP_ID
+    assert app_url(80) == "http://tahakkukmail.localhost/"
+    assert app_url(8765) == "http://tahakkukmail.localhost:8765/"

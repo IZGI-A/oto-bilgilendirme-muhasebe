@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import threading
+import urllib.request
 import webbrowser
 from contextlib import asynccontextmanager
 from datetime import date, datetime
@@ -25,7 +26,12 @@ from .matcher import Matcher
 from .mukellef_repo import MukellefInput, ValidationError
 
 HOST = "127.0.0.1"
-PORT = 8765
+# *.localhost tarayıcılarda (Chrome, Edge, Firefox) ayar gerektirmeden 127.0.0.1'e çözülür
+HOSTNAME = "tahakkukmail.localhost"
+# 80 doluysa veya yetki yoksa (macOS) 8765'e düşülür
+PORTS = (80, 8765)
+PING_PATH = "/_tahakkukmail"
+APP_ID = "tahakkukmail"
 log = logging.getLogger("tahakkuk")
 
 
@@ -77,6 +83,12 @@ _import_lock = threading.Lock()
 
 def render(request: Request, name: str, **ctx) -> HTMLResponse:
     return templates.TemplateResponse(request, name, ctx)
+
+
+@app.get(PING_PATH, include_in_schema=False)
+def ping():
+    """Programın zaten çalışıp çalışmadığını anlamak için (porttaki başka bir programla karışmasın)."""
+    return Response(APP_ID, media_type="text/plain")
 
 
 # --- Gönderim ---
@@ -540,9 +552,35 @@ def _pick_folder(out_file: str) -> None:
         fh.write(os.path.normpath(path) if path else "")
 
 
-def _port_in_use(port: int) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        return s.connect_ex((HOST, port)) == 0
+def app_url(port: int) -> str:
+    return f"http://{HOSTNAME}/" if port == 80 else f"http://{HOSTNAME}:{port}/"
+
+
+def _running_port() -> int | None:
+    """Program zaten çalışıyorsa portunu döner."""
+    for port in PORTS:
+        try:
+            with urllib.request.urlopen(f"http://{HOST}:{port}{PING_PATH}", timeout=1) as resp:
+                if resp.read().decode() == APP_ID:
+                    return port
+        except OSError:
+            continue
+    return None
+
+
+def _bind() -> socket.socket:
+    """İlk uygun portu açar. Soket önceden açılıp uvicorn'a verilir; böylece port kontrolü ile
+    sunucunun başlaması arasında başka bir program araya giremez."""
+    last_error: OSError | None = None
+    for port in PORTS:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            sock.bind((HOST, port))
+            return sock
+        except OSError as exc:
+            sock.close()
+            last_error = exc
+    raise SystemExit(f"Program başlatılamadı, portlar kullanımda {PORTS}: {last_error}")
 
 
 def main() -> None:
@@ -554,14 +592,16 @@ def main() -> None:
         _pick_folder(args.pick_folder)
         return
 
-    url = f"http://{HOST}:{PORT}/"
-    if _port_in_use(PORT):
+    running = _running_port()
+    if running is not None:
         # Uygulama zaten açık: sadece tarayıcıyı aç
-        webbrowser.open(url)
+        webbrowser.open(app_url(running))
         return
 
     _setup_logging()
-    log.info("Uygulama başlatılıyor (sürüm %s)", __version__)
+    sock = _bind()
+    url = app_url(sock.getsockname()[1])
+    log.info("Uygulama başlatılıyor (sürüm %s): %s", __version__, url)
     if sys.stdout is not None:
         # Terminalden çalıştırıldığında programın açık olduğu belli olsun (.exe'de konsol yok)
         print(f"Tahakkuk Mail çalışıyor: {url}")
@@ -572,7 +612,8 @@ def main() -> None:
     import uvicorn
 
     # PyInstaller --noconsole ile stdout olmadığından uvicorn'un konsol loglaması kapatılır
-    uvicorn.run(app, host=HOST, port=PORT, log_config=None, access_log=False)
+    config = uvicorn.Config(app, log_config=None, access_log=False)
+    uvicorn.Server(config).run(sockets=[sock])
 
 
 if __name__ == "__main__":
