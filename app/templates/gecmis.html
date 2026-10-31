@@ -16,7 +16,7 @@
     <div><button type="submit">Filtrele</button></div>
     <div><a class="btn secondary" href="/gecmis/disa-aktar?baslangic={{ baslangic }}&bitis={{ bitis }}&q={{ q|urlencode }}&durum={{ durum }}">Excel'e aktar</a></div>
   </form>
-  <table>
+  <div class="table-wrap"><table>
     <thead><tr><th>Tarih</th><th>Firma</th><th>Alıcılar</th><th>Dosyalar</th><th>Dönem</th><th>Durum</th></tr></thead>
     <tbody>
     {% for r, files in rows %}
@@ -40,6 +40,6 @@
       <tr><td colspan="6" class="muted">Bu aralıkta kayıt yok.</td></tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 </div>
 {% endblock %}

@@ -15,7 +15,7 @@
   {% else %}
   <p class="muted">Kaydedilecek değişiklik yok.</p>
   {% endif %}
-  <table>
+  <div class="table-wrap"><table>
     <thead><tr><th>Satır</th><th>Durum</th><th>Firma Ünvanı</th><th>Vergi No</th><th>TC No</th><th>Mail</th><th>Açıklama</th></tr></thead>
     <tbody>
     {% for r in pv.rows|sort(attribute='durum', reverse=False) if r.durum != 'ayni' %}
@@ -36,5 +36,5 @@
       <tr><td colspan="7" class="muted">Tüm satırlar mevcut kayıtlarla aynı.</td></tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 </div>

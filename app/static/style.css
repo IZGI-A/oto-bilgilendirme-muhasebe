@@ -25,14 +25,16 @@ header {
   background: #1d2a3f;
   color: #fff;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
-  padding: 0 24px;
-  height: 52px;
+  gap: 8px 24px;
+  padding: 8px 24px;
+  min-height: 52px;
 }
 header .brand { font-weight: 600; font-size: 16px; }
 header nav { display: flex; gap: 4px; }
 header nav a {
+  white-space: nowrap;
   color: #c9d3e3;
   text-decoration: none;
   padding: 6px 12px;
@@ -110,6 +112,31 @@ tr:last-child td { border-bottom: none; }
 /* Uzun, boşluksuz klasör/dosya adları ve mail adresleri sütunun dışına taşmasın */
 .preview-table { table-layout: fixed; }
 .preview-table td { overflow-wrap: anywhere; }
+.preview-table .badge { white-space: normal; }
+.table-wrap { overflow-x: auto; }
+.select-all-mobile { display: none; }
+
+/* Dar ekran: önizleme tablosu mükellef başına kartlara dönüşür */
+@media (max-width: 800px) {
+  header { padding: 8px 10px; }
+  /* Menü ikinci satıra iner, sığmazsa yatay kayar */
+  header nav { order: 3; width: 100%; overflow-x: auto; }
+  main { padding: 0 10px; }
+  .card { padding: 14px; }
+  .preview-table, .preview-table tbody, .preview-table tr, .preview-table td { display: block; width: 100%; }
+  .preview-table colgroup, .preview-table thead { display: none; }
+  .preview-table tr { position: relative; padding: 12px 0 12px 32px; border-bottom: 1px solid var(--border); }
+  .preview-table td { border: none; padding: 3px 0; }
+  .preview-table td:first-child { position: absolute; left: 0; top: 12px; width: auto; padding: 0; }
+  .preview-table td[data-label]::before {
+    content: attr(data-label); display: block; font-size: 11px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .03em; margin-top: 4px;
+  }
+  .preview-table .status-cell { position: absolute; right: 0; top: 12px; width: auto; }
+  .preview-table td:nth-child(2) { padding-right: 130px; }
+  .select-all-mobile { display: inline-flex; gap: 6px; align-items: center; }
+  .sticky-actions { flex-wrap: wrap; }
+}
 .progress { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; margin: 8px 0; }
 .progress > div { height: 100%; background: var(--primary); transition: width .3s; }
 .toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; }

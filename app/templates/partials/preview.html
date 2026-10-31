@@ -36,7 +36,7 @@
     <input type="hidden" name="preview_id" value="{{ pv.id }}">
     <table class="preview-table">
       <colgroup>
-        <col style="width:36px"><col style="width:22%"><col style="width:20%"><col><col style="width:110px">
+        <col style="width:36px"><col style="width:22%"><col style="width:18%"><col><col style="width:160px">
       </colgroup>
       <thead>
         <tr><th><input type="checkbox" title="Tümünü seç" onchange="document.querySelectorAll('.file-cb:not(:disabled)').forEach(c => c.checked = this.checked); updateCount()"></th>
@@ -53,8 +53,8 @@
             {% if row.mukellef %}<b>{{ row.mukellef.firma_unvani }}</b><br>{% endif %}
             <span class="muted">📁 {{ row.folders|join(', ') }}</span>
           </td>
-          <td>{% for m in row.recipients %}{{ m }}<br>{% else %}<span class="muted">-</span>{% endfor %}</td>
-          <td>
+          <td data-label="Alıcı">{% for m in row.recipients %}{{ m }}<br>{% else %}<span class="muted">-</span>{% endfor %}</td>
+          <td data-label="Dosyalar">
             <ul class="files">
             {% for f in row.files %}
               <li>
@@ -68,13 +68,14 @@
             {% endfor %}
             </ul>
           </td>
-          <td><span class="badge {{ labels[row.status][0] }}">{{ labels[row.status][1] }}</span>
+          <td class="status-cell"><span class="badge {{ labels[row.status][0] }}">{{ labels[row.status][1] }}</span>
               {% if row.status == 'eslesmedi' and row.note != 'eşleşmedi' %}<br><small class="muted">{{ row.note }}</small>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
     <div class="sticky-actions">
+      <label class="select-all-mobile" style="margin:0;font-weight:400"><input type="checkbox" onchange="document.querySelectorAll('.file-cb:not(:disabled)').forEach(c => c.checked = this.checked); updateCount()"> Tümü</label>
       <button type="submit" id="send-btn">Seçilenleri gönder</button>
       <span id="sel-count" class="muted"></span>
     </div>

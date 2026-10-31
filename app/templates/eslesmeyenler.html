@@ -7,7 +7,7 @@
     Zirvedata altındaki {{ total }} kişi klasöründen {{ items|length }} tanesi bir mükellefle eşleşmedi.
     Önerilerden birini seçin veya listeden mükellef seçip bağlayın. Bağlantı kaydedilir, sonraki taramalarda otomatik kullanılır.
   </p>
-  <table>
+  <div class="table-wrap"><table>
     <thead><tr><th>Klasör adı</th><th>Öneriler</th><th>Elle bağla</th></tr></thead>
     <tbody>
     {% for name, how, suggestions in items %}
@@ -37,13 +37,13 @@
       <tr><td colspan="3" class="muted">Tüm klasörler eşleşiyor. 🎉</td></tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 </div>
 
 {% if manual %}
 <div class="card">
   <h2>Elle yapılmış eşleşmeler</h2>
-  <table>
+  <div class="table-wrap"><table>
     <thead><tr><th>Klasör</th><th>Mükellef</th><th></th></tr></thead>
     <tbody>
     {% for r in manual %}
@@ -59,7 +59,7 @@
       </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 </div>
 {% endif %}
 {% endblock %}

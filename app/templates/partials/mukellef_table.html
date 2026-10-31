@@ -1,5 +1,5 @@
 <p class="muted" style="margin-top:0">{{ total }} kayıt</p>
-<table>
+<div class="table-wrap"><table>
   <thead><tr><th>Firma Ünvanı</th><th>Vergi No</th><th>TC Kimlik No</th><th>SGK Sicil No</th><th>Mail</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
@@ -15,7 +15,7 @@
     <tr><td colspan="6" class="muted">Kayıt bulunamadı.</td></tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% if pages > 1 %}
 <div class="pager">
   {% if sayfa > 1 %}<a class="btn secondary" hx-get="/mukellefler?q={{ q|urlencode }}&sayfa={{ sayfa - 1 }}{{ '&pasif=true' if pasif }}" hx-target="#mukellef-table">‹ Önceki</a>{% endif %}
