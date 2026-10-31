@@ -580,7 +580,9 @@ def _bind() -> socket.socket:
         except OSError as exc:
             sock.close()
             last_error = exc
-    raise SystemExit(f"Program başlatılamadı, portlar kullanımda {PORTS}: {last_error}")
+    message = f"Program başlatılamadı, portlar kullanımda {PORTS}: {last_error}"
+    log.error(message)
+    raise SystemExit(message)
 
 
 def main() -> None:
