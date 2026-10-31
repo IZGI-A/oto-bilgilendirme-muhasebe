@@ -2,7 +2,8 @@
 
 ## 1. Programı açma
 
-1. `TahakkukMail.exe` dosyasını bilgisayarda kalıcı bir yere kopyalayın (ör. `C:\TahakkukMail\`).
+1. Son sürümü indirin: https://github.com/IZGI-A/oto-bilgilendirme-muhasebe/releases/latest/download/TahakkukMail.exe
+   ve bilgisayarda kalıcı bir yere kopyalayın (ör. `C:\TahakkukMail\`).
 2. Çift tıklayın. Tarayıcıda program sayfası açılır (`http://127.0.0.1:8765`).
 3. Tarayıcı sekmesini kapatsanız bile program arka planda çalışmaya devam eder. Sayfayı tekrar açmak için `.exe`'ye yeniden çift tıklamanız yeterli.
 4. Masaüstüne kısayol: `.exe`'ye sağ tıklayın → *Gönder* → *Masaüstü (kısayol oluştur)*.
@@ -122,3 +123,4 @@ python -m venv .venv
 ```
 
 `.exe` Windows üzerinde derlenmelidir. PyInstaller başka bir işletim sisteminden Windows için çıktı üretemez.
+GitHub'da her `main` gönderiminde Actions bir artifact üretir; GitHub'da **Release yayınlandığında** exe o sürüme eklenir ve yukarıdaki kalıcı bağlantıdan indirilebilir.

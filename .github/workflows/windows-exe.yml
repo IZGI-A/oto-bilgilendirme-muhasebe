@@ -1,12 +1,14 @@
 # Windows'ta testleri çalıştırır, TahakkukMail.exe'yi derler ve indirilebilir hale getirir.
-# - main dalına her gönderimde: Actions sekmesinde "TahakkukMail" adlı indirilebilir dosya
-# - v ile başlayan etiketlerde (ör. v0.1.0): Releases sayfasında sürüm olarak yayınlanır
+# - main dalına her gönderimde: Actions sekmesinde "TahakkukMail" artifact'i (indirmek için GitHub girişi gerekir)
+# - Release yayınlandığında: exe o sürüme eklenir; girişsiz kalıcı bağlantı (depo public iken):
+#   https://github.com/IZGI-A/oto-bilgilendirme-muhasebe/releases/latest/download/TahakkukMail.exe
 name: Windows exe derle
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -64,8 +66,8 @@ jobs:
           path: dist/TahakkukMail.exe
           retention-days: 90
 
-      - name: Sürüm olarak yayınla
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/TahakkukMail.exe
+      - name: Release'e ekle
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/TahakkukMail.exe --clobber --repo "${{ github.repository }}"
