@@ -31,6 +31,15 @@ jobs:
       - name: Testler
         run: python -m pytest -q
 
+      - name: Sürüm numarasını release etiketinden al
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          # Arayüzde görünen sürüm, release etiketiyle (ör. v0.1.3 -> 0.1.3) aynı olsun
+          $v = "${{ github.event.release.tag_name }}".TrimStart("v")
+          Set-Content -Path app/__init__.py -Value "__version__ = `"$v`"" -Encoding utf8
+          Get-Content app/__init__.py
+
       - name: exe derle
         run: pyinstaller --noconfirm build.spec
 
