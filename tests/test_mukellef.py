@@ -91,3 +91,32 @@ def test_export_roundtrip():
     mukellef_repo.create(MukellefInput("FİRMA 2", "", VALID_TC, "001", ""))
     pv = excel_io.build_preview(excel_io.export_mukellefler())
     assert [r.durum for r in pv.rows] == ["ayni", "ayni"]
+
+
+def _xls(rows) -> bytes:
+    import xlwt
+
+    wb = xlwt.Workbook()
+    ws = wb.add_sheet("Mükellefler")
+    for r, row in enumerate([("Firma Ünvanı", "Vergi No", "TC Kimlik No", "SGK Sicil No", "Mail Adresi"), *rows]):
+        for c, value in enumerate(row):
+            if value is not None:
+                ws.write(r, c, value)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_import_old_xls_format():
+    content = _xls([("ÇELİK İNŞAAT", 123456789, None, "SGK1", "a@b.com"), ("ŞAHIS", None, float(VALID_TC), None, None)])
+    assert content[:4] == b"\xd0\xcf\x11\xe0"
+    pv = excel_io.build_preview(content)
+    assert [(r.durum, r.data.firma_unvani, r.data.vergi_no, r.data.tc_no) for r in pv.rows] == [
+        ("yeni", "ÇELİK İNŞAAT", "0123456789", ""),
+        ("yeni", "ŞAHIS", "", VALID_TC),
+    ]
+
+
+def test_import_html_disguised_as_xls():
+    with pytest.raises(excel_io.ExcelFormatError, match="web sayfası"):
+        excel_io.build_preview(b"<html><table><tr><td>Firma</td></tr></table></html>")

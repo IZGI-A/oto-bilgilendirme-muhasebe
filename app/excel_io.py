@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass, field
 
+import xlrd
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
@@ -73,47 +74,77 @@ def _fix_vergi_no(value: str) -> str:
     return digits
 
 
-def read_rows(content: bytes) -> list[tuple[int, MukellefInput]]:
-    try:
-        wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-    except Exception as exc:  # openpyxl çok çeşitli hatalar fırlatabiliyor
-        raise ExcelFormatError("Dosya okunamadı. Geçerli bir .xlsx dosyası seçin.") from exc
-    try:
-        ws = wb.worksheets[0]
-        rows = ws.iter_rows(values_only=True)
-        mapping: dict[int, str] = {}
-        header_row = 0
-        for idx, row in enumerate(rows, start=1):
-            candidate = {}
-            for col, value in enumerate(row):
-                key = _HEADER_LOOKUP.get(normalize(_cell_text(value)))
-                if key and key not in candidate.values():
-                    candidate[col] = key
-            if len(candidate) >= 3:
-                mapping, header_row = candidate, idx
-                break
-            if idx >= 10:
-                break
-        if not mapping:
-            raise ExcelFormatError(
-                "Başlık satırı bulunamadı. İlk satırda şu sütunlar olmalı: "
-                + ", ".join(label for _, label in COLUMNS)
-            )
-        missing = [label for key, label in COLUMNS if key not in mapping.values()]
-        if "Firma Ünvanı" in missing:
-            raise ExcelFormatError("'Firma Ünvanı' sütunu bulunamadı.")
+_OLE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # eski .xls (Excel 97-2003)
+_ZIP_SIGNATURE = b"PK\x03\x04"  # .xlsx / .xlsm
+_SAVE_AS_HINT = "Dosyayı Excel'de açıp Farklı Kaydet → Excel Çalışma Kitabı (*.xlsx) olarak kaydedip tekrar deneyin."
 
-        out: list[tuple[int, MukellefInput]] = []
-        for idx, row in enumerate(rows, start=header_row + 1):
-            values = {key: _cell_text(row[col]) if col < len(row) else "" for col, key in mapping.items()}
-            if not any(values.values()):
-                continue
-            if "vergi_no" in values:
-                values["vergi_no"] = _fix_vergi_no(values["vergi_no"])
-            out.append((idx, MukellefInput(**values)))
-        return out
-    finally:
-        wb.close()
+
+def _sheet_rows(content: bytes) -> list[tuple]:
+    """İlk sayfanın satırları. Biçim uzantıya göre değil dosya içeriğine göre belirlenir."""
+    if content.startswith(_ZIP_SIGNATURE):
+        try:
+            wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        except Exception as exc:  # openpyxl çok çeşitli hatalar fırlatabiliyor
+            raise ExcelFormatError("Dosya okunamadı. " + _SAVE_AS_HINT) from exc
+        try:
+            return list(wb.worksheets[0].iter_rows(values_only=True))
+        finally:
+            wb.close()
+
+    if content.startswith(_OLE_SIGNATURE):
+        try:
+            book = xlrd.open_workbook(file_contents=content, on_demand=True)
+        except xlrd.XLRDError as exc:
+            if "encrypt" in str(exc).lower():
+                raise ExcelFormatError("Dosya şifreli. Şifreyi kaldırıp tekrar deneyin.") from exc
+            raise ExcelFormatError("Dosya okunamadı. " + _SAVE_AS_HINT) from exc
+        except Exception as exc:
+            raise ExcelFormatError("Dosya okunamadı. " + _SAVE_AS_HINT) from exc
+        try:
+            sheet = book.sheet_by_index(0)
+            return [tuple(sheet.row_values(i)) for i in range(sheet.nrows)]
+        finally:
+            book.release_resources()
+
+    if content.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
+        # Bazı programlar web sayfasını .xls uzantısıyla kaydeder
+        raise ExcelFormatError("Bu dosya gerçek bir Excel dosyası değil (web sayfası biçiminde). " + _SAVE_AS_HINT)
+    raise ExcelFormatError("Dosya Excel biçiminde değil. .xlsx veya .xls dosyası seçin.")
+
+
+def read_rows(content: bytes) -> list[tuple[int, MukellefInput]]:
+    rows = iter(_sheet_rows(content))
+    mapping: dict[int, str] = {}
+    header_row = 0
+    for idx, row in enumerate(rows, start=1):
+        candidate = {}
+        for col, value in enumerate(row):
+            key = _HEADER_LOOKUP.get(normalize(_cell_text(value)))
+            if key and key not in candidate.values():
+                candidate[col] = key
+        if len(candidate) >= 3:
+            mapping, header_row = candidate, idx
+            break
+        if idx >= 10:
+            break
+    if not mapping:
+        raise ExcelFormatError(
+            "Başlık satırı bulunamadı. İlk satırda şu sütunlar olmalı: "
+            + ", ".join(label for _, label in COLUMNS)
+        )
+    missing = [label for key, label in COLUMNS if key not in mapping.values()]
+    if "Firma Ünvanı" in missing:
+        raise ExcelFormatError("'Firma Ünvanı' sütunu bulunamadı.")
+
+    out: list[tuple[int, MukellefInput]] = []
+    for idx, row in enumerate(rows, start=header_row + 1):
+        values = {key: _cell_text(row[col]) if col < len(row) else "" for col, key in mapping.items()}
+        if not any(values.values()):
+            continue
+        if "vergi_no" in values:
+            values["vergi_no"] = _fix_vergi_no(values["vergi_no"])
+        out.append((idx, MukellefInput(**values)))
+    return out
 
 
 def build_preview(content: bytes) -> ImportPreview:

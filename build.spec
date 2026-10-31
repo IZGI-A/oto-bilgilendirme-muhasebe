@@ -13,7 +13,7 @@ a = Analysis(
     pathex=[],
     datas=[("app/templates", "app/templates"), ("app/static", "app/static")],
     hiddenimports=hiddenimports,
-    excludes=["pytest", "httpx"],
+    excludes=["pytest", "httpx", "xlwt"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(
