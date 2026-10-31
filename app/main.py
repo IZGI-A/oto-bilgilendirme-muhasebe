@@ -574,6 +574,13 @@ def _bind() -> socket.socket:
     last_error: OSError | None = None
     for port in PORTS:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if sys.platform == "win32":
+            # Windows'ta SO_REUSEADDR başka programın portu ele geçirmesine izin verir; tersini iste
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            # Program kapanıp hemen açılınca eski bağlantılar (TIME_WAIT) portu bırakana kadar
+            # "Address already in use" alınmasın (uvicorn da varsayılan olarak böyle yapar)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind((HOST, port))
             return sock
