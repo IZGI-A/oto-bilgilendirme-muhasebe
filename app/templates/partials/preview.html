@@ -34,9 +34,12 @@
         hx-confirm="Seçilen dosyalar mükelleflere mail olarak gönderilecek. Onaylıyor musunuz?"
         hx-on::after-request="if(event.detail.successful) window.scrollTo({top:0, behavior:'smooth'})">
     <input type="hidden" name="preview_id" value="{{ pv.id }}">
-    <table>
+    <table class="preview-table">
+      <colgroup>
+        <col style="width:36px"><col style="width:22%"><col style="width:20%"><col><col style="width:110px">
+      </colgroup>
       <thead>
-        <tr><th style="width:28px"><input type="checkbox" title="Tümünü seç" onchange="document.querySelectorAll('.file-cb:not(:disabled)').forEach(c => c.checked = this.checked); updateCount()"></th>
+        <tr><th><input type="checkbox" title="Tümünü seç" onchange="document.querySelectorAll('.file-cb:not(:disabled)').forEach(c => c.checked = this.checked); updateCount()"></th>
             <th>Mükellef / Klasör</th><th>Alıcı</th><th>Dosyalar</th><th>Durum</th></tr>
       </thead>
       <tbody>
@@ -57,8 +60,10 @@
               <li>
                 <input type="checkbox" class="file-cb" name="dosya" value="{{ f.id }}" onchange="updateCount()"
                        {{ 'disabled' if not sendable }} {{ 'checked' if sendable and not f.sent_at }}>
-                <span>{{ f.info.name }}</span>
-                <span class="meta">{{ f.info.folder }} · {{ f.info.size|filesize }} · {{ f.info.mtime|ts }}{% if f.sent_at %} · <span class="badge b-info">gönderildi {{ f.sent_at|trdate }}</span>{% endif %}</span>
+                <div>
+                  <div class="fname">{{ f.info.name }}</div>
+                  <div class="meta">{{ f.info.folder }} · {{ f.info.size|filesize }} · {{ f.info.mtime|ts }}{% if f.sent_at %} · <span class="badge b-info">gönderildi {{ f.sent_at|trdate }}</span>{% endif %}</div>
+                </div>
               </li>
             {% endfor %}
             </ul>

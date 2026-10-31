@@ -41,7 +41,7 @@ header nav a {
 header nav a:hover { background: rgba(255,255,255,.08); color: #fff; }
 header nav a.active { background: rgba(255,255,255,.15); color: #fff; }
 header .version { margin-left: auto; color: #8a97ab; font-size: 12px; }
-main { max-width: 1200px; margin: 24px auto; padding: 0 16px; }
+main { max-width: 1440px; margin: 24px auto; padding: 0 16px; }
 h1 { font-size: 20px; margin: 0 0 16px; }
 h2 { font-size: 16px; margin: 0 0 12px; }
 .card {
@@ -101,8 +101,15 @@ tr:last-child td { border-bottom: none; }
 .stat { background: var(--bg); border-radius: 8px; padding: 8px 14px; }
 .stat b { font-size: 18px; display: block; }
 .files { margin: 0; padding: 0; list-style: none; }
-.files li { display: flex; gap: 8px; align-items: baseline; }
-.files .meta { color: var(--muted); font-size: 12px; }
+.files li { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 6px; }
+.files li:last-child { margin-bottom: 0; }
+.files li input { margin-top: 3px; flex: none; }
+.files li > div { min-width: 0; }
+.files .fname { overflow-wrap: anywhere; }
+.files .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+/* Uzun, boşluksuz klasör/dosya adları ve mail adresleri sütunun dışına taşmasın */
+.preview-table { table-layout: fixed; }
+.preview-table td { overflow-wrap: anywhere; }
 .progress { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; margin: 8px 0; }
 .progress > div { height: 100%; background: var(--primary); transition: width .3s; }
 .toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; }
