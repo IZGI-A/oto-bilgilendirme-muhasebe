@@ -13,7 +13,8 @@ from tests.conftest import make_file
 
 @pytest.fixture
 def client():
-    with TestClient(app) as c:
+    # Uygulama sadece yerel adlarla gelen istekleri kabul eder
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         yield c
 
 
@@ -58,8 +59,8 @@ def test_settings_tahakkuk_paths(client):
 
 def test_settings_gmail_saves_app_password(client, monkeypatch):
     saved = {}
-    monkeypatch.setattr(mailer, "set_smtp_password", lambda user, pw: saved.update({user: pw}))
-    monkeypatch.setattr(mailer, "has_smtp_password", lambda user: user in saved)
+    monkeypatch.setattr(mailer, "set_smtp_password", lambda cfg, pw: saved.update({cfg.sender_email: pw}))
+    monkeypatch.setattr(mailer, "has_smtp_password", lambda cfg: cfg.sender_email in saved)
     form = {
         "subject_template": "k",
         "body_template": "g",

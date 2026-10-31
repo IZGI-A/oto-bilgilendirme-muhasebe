@@ -45,14 +45,50 @@ class FatalSendError(Exception):
     """Gönderimin tamamen durması gereken hatalar (giriş hatası, günlük limit)."""
 
 
-def set_smtp_password(user: str, password: str) -> None:
+SECURE_MODES = ("starttls", "ssl")
+
+
+def endpoint(cfg: Settings) -> tuple[str, int, str]:
+    """(sunucu, port, güvenlik) — Gmail ve Hotmail için sabit, diğerleri ayarlardan."""
+    if cfg.mail_mode == "hotmail":
+        return HOTMAIL_HOST, HOTMAIL_PORT, "starttls"
+    if cfg.mail_mode == "gmail":
+        return GMAIL_HOST, GMAIL_PORT, "starttls"
+    return cfg.smtp_host.strip().lower(), int(cfg.smtp_port), cfg.smtp_security
+
+
+def _keyring_user(cfg: Settings) -> str:
+    # Şifre sunucuya bağlı saklanır: ayarlarda sunucu değiştirilirse kayıtlı şifre
+    # başka bir sunucuya gönderilmez, yeniden girilmesi gerekir.
+    host, port, _ = endpoint(cfg)
+    return f"{cfg.sender_email}|{host}:{port}"
+
+
+def set_smtp_password(cfg: Settings, password: str) -> None:
     # Bilgisayarın şifreli kasası: Windows Kimlik Bilgisi Yöneticisi / macOS Anahtar Zinciri
-    keyring.set_password(KEYRING_SERVICE, user, password)
+    keyring.set_password(KEYRING_SERVICE, _keyring_user(cfg), password)
 
 
-def has_smtp_password(user: str) -> bool:
+def get_smtp_password(cfg: Settings) -> str | None:
+    if not cfg.sender_email:
+        return None
+    password = keyring.get_password(KEYRING_SERVICE, _keyring_user(cfg))
+    if password is None and cfg.mail_mode == "gmail":
+        # 0.1.2 ve öncesi şifreyi sadece mail adresiyle saklıyordu. Sunucusu sabit olan
+        # Gmail için yeni anahtara taşınır; diğer modlarda eski kayıt kullanılmaz.
+        password = keyring.get_password(KEYRING_SERVICE, cfg.sender_email)
+        if password is not None:
+            set_smtp_password(cfg, password)
+            try:
+                keyring.delete_password(KEYRING_SERVICE, cfg.sender_email)
+            except Exception:
+                pass
+    return password
+
+
+def has_smtp_password(cfg: Settings) -> bool:
     try:
-        return bool(user) and keyring.get_password(KEYRING_SERVICE, user) is not None
+        return get_smtp_password(cfg) is not None
     except Exception:
         return False
 
@@ -111,14 +147,12 @@ class MailSession:
         self._smtp: smtplib.SMTP | None = None
         if not cfg.sender_email:
             raise MailConfigError("Gönderen mail adresi ayarlanmamış.")
-        if cfg.mail_mode == "hotmail":
-            self.host, self.port, self.security = HOTMAIL_HOST, HOTMAIL_PORT, "starttls"
-        elif cfg.mail_mode == "gmail":
-            self.host, self.port, self.security = GMAIL_HOST, GMAIL_PORT, "starttls"
-        else:
-            if not cfg.smtp_host:
-                raise MailConfigError("SMTP sunucusu ayarlanmamış.")
-            self.host, self.port, self.security = cfg.smtp_host, int(cfg.smtp_port), cfg.smtp_security
+        if cfg.mail_mode == "smtp" and not cfg.smtp_host.strip():
+            raise MailConfigError("SMTP sunucusu ayarlanmamış.")
+        self.host, self.port, self.security = endpoint(cfg)
+        if self.security not in SECURE_MODES:
+            # Şifre şifresiz bağlantıda düz metin gider
+            raise MailConfigError("Güvenli olmayan bağlantı desteklenmiyor. Ayarlardan STARTTLS veya SSL seçin.")
 
     def __enter__(self) -> "MailSession":
         self.connect()
@@ -137,9 +171,8 @@ class MailSession:
             else:
                 smtp = smtplib.SMTP(self.host, self.port, timeout=60)
                 smtp.ehlo()
-                if self.security == "starttls":
-                    smtp.starttls(context=ssl_context())
-                    smtp.ehlo()
+                smtp.starttls(context=ssl_context())
+                smtp.ehlo()
             self._login(smtp)
         except smtplib.SMTPAuthenticationError as exc:
             raise FatalSendError(f"Mail sunucusu girişi reddetti: {_smtp_text(exc)}") from exc
@@ -158,7 +191,7 @@ class MailSession:
 
             smtp.auth("XOAUTH2", xoauth2)
         else:
-            password = keyring.get_password(KEYRING_SERVICE, user)
+            password = get_smtp_password(self.cfg)
             if password is None:
                 what = "Gmail uygulama şifresi" if self.cfg.mail_mode == "gmail" else "SMTP şifresi"
                 raise FatalSendError(f"{what} kayıtlı değil. Ayarlar sayfasından girin.")

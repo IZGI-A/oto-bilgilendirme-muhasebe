@@ -79,7 +79,6 @@
           <select id="smtp_security" name="smtp_security">
             <option value="starttls" {{ 'selected' if cfg.smtp_security == 'starttls' }}>STARTTLS (587)</option>
             <option value="ssl" {{ 'selected' if cfg.smtp_security == 'ssl' }}>SSL (465)</option>
-            <option value="none" {{ 'selected' if cfg.smtp_security == 'none' }}>Yok</option>
           </select>
         </div>
       </div>
@@ -89,6 +88,7 @@
         {% if cfg.mail_mode == 'smtp' and has_password %}<span class="badge b-ok">kayıtlı</span>{% endif %}</label>
       <input type="password" id="smtp_password" name="smtp_password" autocomplete="new-password" style="width:280px"
              placeholder="{{ 'Değiştirmek için yeni şifreyi girin' if cfg.mail_mode == 'smtp' and has_password else '' }}">
+      <small style="display:block;margin-top:4px">Güvenlik için şifre sunucuya bağlı saklanır; sunucu veya port değiştirilirse şifreyi yeniden girin.</small>
     </div>
   </div>
 </div>

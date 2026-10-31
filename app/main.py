@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import logging
 import os
@@ -14,10 +15,10 @@ import webbrowser
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from logging.handlers import RotatingFileHandler
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -32,6 +33,9 @@ HOSTNAME = "tahakkukmail.localhost"
 PORTS = (80, 8765)
 PING_PATH = "/_tahakkukmail"
 APP_ID = "tahakkukmail"
+# Tarayıcıdaki başka sitelerin bu yerel uygulamaya istek atmasını (CSRF, DNS rebinding) engellemek için
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", HOSTNAME}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 log = logging.getLogger("tahakkuk")
 
 
@@ -43,6 +47,31 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def _hostname(host: str) -> str:
+    return host.rsplit(":", 1)[0].lower() if host.count(":") <= 1 else ""
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    host = request.headers.get("host", "")
+    # DNS rebinding: saldırganın alan adı 127.0.0.1'e yönlendirilse bile Host başlığı onun adını taşır
+    if _hostname(host) not in ALLOWED_HOSTS:
+        return PlainTextResponse("Geçersiz adres", status_code=400)
+    if request.method not in SAFE_METHODS:
+        # CSRF: başka bir siteden gönderilen formlar Origin (veya Sec-Fetch-Site) ile tanınır.
+        # Tarayıcı dışı istemciler bu başlıkları göndermez; onlar zaten bu bilgisayarda çalışır.
+        origin = request.headers.get("origin")
+        if origin is not None:
+            parts = urlsplit(origin)
+            if parts.hostname not in ALLOWED_HOSTS or parts.netloc.lower() != host.lower():
+                return PlainTextResponse("Başka bir siteden gelen istek reddedildi", status_code=403)
+        elif request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+            return PlainTextResponse("Başka bir siteden gelen istek reddedildi", status_code=403)
+    return await call_next(request)
+
+
 app.mount("/static", StaticFiles(directory=settings.resource_dir() / "static"), name="static")
 templates = Jinja2Templates(directory=settings.resource_dir() / "templates")
 
@@ -401,7 +430,7 @@ def _settings_ctx(request: Request, cfg: settings.Settings, **extra) -> HTMLResp
         active="ayarlar",
         cfg=cfg,
         connected=connected,
-        has_password=mailer.has_smtp_password(cfg.sender_email),
+        has_password=mailer.has_smtp_password(cfg),
         data_dir=str(settings.data_dir()),
         folder_info=_folder_check(cfg.zirvedata_path, cfg.tahakkuk_paths),
         **extra,
@@ -442,7 +471,7 @@ def ayarlar_kaydet(
         azure_client_id=azure_client_id.strip(),
         smtp_host=smtp_host.strip(),
         smtp_port=smtp_port,
-        smtp_security=smtp_security if smtp_security in ("starttls", "ssl", "none") else "starttls",
+        smtp_security=smtp_security if smtp_security in mailer.SECURE_MODES else "starttls",
         subject_template=subject_template,
         body_template=body_template.replace("\r\n", "\n"),
         send_delay_sec=max(0.0, send_delay_sec),
@@ -457,7 +486,7 @@ def ayarlar_kaydet(
             password_error = "Şifre kaydedilmedi: önce gönderen mail adresini girin."
         else:
             try:
-                mailer.set_smtp_password(cfg.sender_email, password)
+                mailer.set_smtp_password(cfg, password)
             except Exception as exc:
                 log.exception("Şifre kaydedilemedi")
                 password_error = f"Şifre kaydedilemedi: {exc}"
@@ -479,7 +508,7 @@ def klasor_sec():
         out = ""
     finally:
         out_file.unlink(missing_ok=True)
-    return HTMLResponse(out)
+    return PlainTextResponse(out)
 
 
 @app.post("/ayarlar/hesap-bagla", response_class=HTMLResponse)
@@ -511,6 +540,8 @@ def hesap_kaldir():
 def test_mail(request: Request, alici: str = Form("")):
     cfg = settings.load()
     to = alici.strip() or cfg.sender_email
+    if not mukellef_repo.is_valid_email(to):
+        return render(request, "partials/error.html", message="Test maili için geçerli tek bir mail adresi girin.")
     try:
         msg = mailer.build_message(
             cfg.sender_email,
@@ -525,7 +556,7 @@ def test_mail(request: Request, alici: str = Form("")):
     except Exception as exc:
         log.warning("Test maili gönderilemedi: %s", exc)
         return render(request, "partials/error.html", message=f"Test maili gönderilemedi: {exc}")
-    return HTMLResponse(f'<p class="ok">Test maili {to} adresine gönderildi.</p>')
+    return HTMLResponse(f'<p class="ok">Test maili {html.escape(to)} adresine gönderildi.</p>')
 
 
 # --- Başlatma ---

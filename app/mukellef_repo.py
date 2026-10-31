@@ -28,6 +28,10 @@ class MukellefInput:
     errors: dict[str, str] = field(default_factory=dict)
 
 
+def is_valid_email(value: str) -> bool:
+    return bool(_EMAIL.match(value or ""))
+
+
 def digits_only(value: str) -> str:
     return re.sub(r"\D", "", value or "")
 
