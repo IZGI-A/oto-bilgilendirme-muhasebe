@@ -5,6 +5,7 @@ import argparse
 import html
 import json
 import logging
+import mimetypes
 import os
 import socket
 import subprocess
@@ -18,11 +19,11 @@ from logging.handlers import RotatingFileHandler
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, db, excel_io, jobs, mailer, mukellef_repo, oauth, preview, scanner, settings
+from . import __version__, db, excel_io, jobs, mailer, mukellef_repo, oauth, preview, richtext, scanner, settings
 from .matcher import Matcher
 from .mukellef_repo import MukellefInput, ValidationError
 
@@ -102,8 +103,17 @@ def _trdate(value) -> str:
         return text
 
 
+def _static(name: str) -> str:
+    """Statik dosya adresi; dosya değişince adres de değişir, tarayıcı eski sürümü önbellekten kullanmaz."""
+    try:
+        stamp = int(os.stat(settings.resource_dir() / "static" / name).st_mtime)
+    except OSError:
+        stamp = 0
+    return f"/static/{name}?v={__version__}-{stamp}"
+
+
 templates.env.filters.update(filesize=_filesize, ts=_ts, trdate=_trdate)
-templates.env.globals.update(version=__version__)
+templates.env.globals.update(version=__version__, static=_static)
 
 # Excel içe aktarma önizlemeleri (onaylanana kadar bellekte)
 _import_previews: dict[str, excel_io.ImportPreview] = {}
@@ -126,12 +136,17 @@ def ping():
 @app.get("/", response_class=HTMLResponse)
 def gonderim_page(request: Request):
     today = date.today()
+    # Başka sekmeye gidip dönülünce son tarama kaybolmasın
+    pv = preview.store.latest()
+    if pv is not None:
+        preview.refresh_sent(pv)
     return render(
         request,
         "gonderim.html",
         active="gonderim",
-        start=today.replace(day=1).isoformat(),
-        end=today.isoformat(),
+        pv=pv,
+        start=(pv.start if pv else today.replace(day=1)).isoformat(),
+        end=(pv.end if pv else today).isoformat(),
         unfinished=jobs.unfinished_jobs(),
         current_job=jobs.runner.current_job,
         cfg=settings.load(),
@@ -148,6 +163,32 @@ def tara(request: Request, baslangic: date = Form(...), bitis: date = Form(...))
     preview.store.put(pv)
     log.info("Tarama: %s klasör, %s satır, %.2f sn", pv.folder_count, len(pv.rows), pv.seconds)
     return render(request, "partials/preview.html", pv=pv)
+
+
+# Tarayıcının kendi içinde göstermesi güvenli olan türler; diğerleri indirilir
+# (ör. klasördeki bir .html dosyası bu uygulamanın adresinde çalışmasın)
+_INLINE_TYPES = {"application/pdf", "text/plain", "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"}
+
+
+@app.get("/dosya/{preview_id}/{file_id}")
+def dosya_goster(preview_id: str, file_id: str):
+    """Önizlemedeki bir dosyayı gösterir. Sadece taramada bulunan dosyalar açılabilir (yol istemciden alınmaz)."""
+    pv = preview.store.get(preview_id)
+    entry = pv.files_by_id().get(file_id) if pv else None
+    if entry is None:
+        return PlainTextResponse("Önizlemenin süresi doldu, lütfen tekrar tarayın.", status_code=404)
+    info = entry[1].info
+    if not os.path.isfile(info.path):
+        return PlainTextResponse(f"Dosya bulunamadı: {info.name}", status_code=404)
+    ctype = mimetypes.guess_type(info.name)[0] or "application/octet-stream"
+    inline = ctype in _INLINE_TYPES
+    return FileResponse(
+        info.path,
+        media_type=ctype if inline else "application/octet-stream",
+        filename=info.name,
+        content_disposition_type="inline" if inline else "attachment",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 @app.post("/gonder", response_class=HTMLResponse)
@@ -227,10 +268,10 @@ def mukellef_kaydet(
     firma_unvani: str = Form(""),
     vergi_no: str = Form(""),
     tc_no: str = Form(""),
-    sgk_sicil_no: str = Form(""),
+    telefon: str = Form(""),
     mail: str = Form(""),
 ):
-    data = MukellefInput(firma_unvani, vergi_no, tc_no, sgk_sicil_no, mail)
+    data = MukellefInput(firma_unvani, vergi_no, tc_no, telefon, mail)
     try:
         if mid:
             mukellef_repo.update(mid, data)
@@ -418,6 +459,17 @@ def _folder_check(path: str, subpaths: list[str]) -> str:
     )
 
 
+# Mail şablonunda kullanılabilen alanlar (ayarlar sayfasında etiket olarak gösterilir).
+# Tarih alanları artık eklenemez; eski şablonlarda varsa çalışmaya devam eder.
+TEMPLATE_FIELDS = [
+    ("firma", "Firma adı"),
+    ("baslangic", "Başlangıç tarihi"),
+    ("bitis", "Bitiş tarihi"),
+    ("dosya_listesi", "Dosya listesi"),
+]
+INSERTABLE_FIELDS = [f for f in TEMPLATE_FIELDS if f[0] in ("firma", "dosya_listesi")]
+
+
 def _settings_ctx(request: Request, cfg: settings.Settings, **extra) -> HTMLResponse:
     connected = (
         oauth.is_connected(cfg.azure_client_id, cfg.sender_email)
@@ -433,6 +485,13 @@ def _settings_ctx(request: Request, cfg: settings.Settings, **extra) -> HTMLResp
         has_password=mailer.has_smtp_password(cfg),
         data_dir=str(settings.data_dir()),
         folder_info=_folder_check(cfg.zirvedata_path, cfg.tahakkuk_paths),
+        body_html=richtext.sanitize(cfg.body_template) if cfg.body_is_html else richtext.plain_to_html(cfg.body_template),
+        default_subject=settings.DEFAULT_SUBJECT,
+        default_body_html=richtext.plain_to_html(settings.DEFAULT_BODY),
+        placeholders=INSERTABLE_FIELDS,
+        placeholders_js=dict(TEMPLATE_FIELDS),
+        sample_start=date.today().replace(day=1).strftime("%d.%m.%Y"),
+        sample_end=date.today().strftime("%d.%m.%Y"),
         **extra,
     )
 
@@ -458,6 +517,7 @@ def ayarlar_kaydet(
     smtp_security: str = Form("starttls"),
     subject_template: str = Form(...),
     body_template: str = Form(...),
+    body_format: str = Form("text"),
     send_delay_sec: float = Form(2.0),
     max_mail_mb: float = Form(20.0),
 ):
@@ -473,7 +533,10 @@ def ayarlar_kaydet(
         smtp_port=smtp_port,
         smtp_security=smtp_security if smtp_security in mailer.SECURE_MODES else "starttls",
         subject_template=subject_template,
-        body_template=body_template.replace("\r\n", "\n"),
+        body_template=(
+            richtext.sanitize(body_template) if body_format == "html" else body_template.replace("\r\n", "\n")
+        ),
+        body_is_html=body_format == "html",
         send_delay_sec=max(0.0, send_delay_sec),
         max_mail_mb=min(max(1.0, max_mail_mb), 25.0),
     )
@@ -543,13 +606,24 @@ def test_mail(request: Request, alici: str = Form("")):
     if not mukellef_repo.is_valid_email(to):
         return render(request, "partials/error.html", message="Test maili için geçerli tek bir mail adresi girin.")
     try:
+        # Şablonun biçimlendirmesi de görülebilsin diye örnek değerlerle eklenir
+        today = date.today()
+        intro = "Bu bir test mailidir. Mail ayarlarınız çalışıyor. Şablonunuz aşağıdaki gibi görünecek:"
+        text, html_body = mailer.render_body(
+            cfg,
+            "ÖRNEK FİRMA",
+            ["ornek_tahakkuk.pdf"],
+            baslangic=today.replace(day=1).strftime("%d.%m.%Y"),
+            bitis=today.strftime("%d.%m.%Y"),
+        )
         msg = mailer.build_message(
             cfg.sender_email,
             cfg.sender_name,
             [to],
             "Tahakkuk Mail - Test",
-            "Bu bir test mailidir. Mail ayarlarınız çalışıyor.",
+            f"{intro}\n\n{text}",
             [],
+            f"<p><i>{intro}</i></p><hr>{html_body}" if html_body is not None else None,
         )
         with mailer.MailSession(cfg) as session:
             session.send(msg)

@@ -28,7 +28,7 @@ def test_create_validation_and_unique():
     assert set(e.value.errors) == {"vergi_no", "mail"}
 
 
-def _xlsx(rows, headers=("Firma Ünvanı", "Vergi No", "TC Kimlik No", "SGK Sicil No", "Mail Adresi")) -> bytes:
+def _xlsx(rows, headers=("Firma Ünvanı", "Vergi No", "TC Kimlik No", "Telefon", "Mail Adresi")) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.append(list(headers))
@@ -43,7 +43,7 @@ def test_import_preview_and_apply():
     mukellef_repo.create(MukellefInput("MEVCUT FİRMA", "1111111111", "", "", "eski@firma.com"))
     content = _xlsx(
         [
-            ("YENİ FİRMA", 123456789, None, "SGK1", "yeni@firma.com"),  # baştaki sıfır silinmiş VKN
+            ("YENİ FİRMA", 123456789, None, "05321234567", "yeni@firma.com"),  # baştaki sıfır silinmiş VKN
             ("MEVCUT FİRMA", "1111111111", None, None, "yeni@mevcut.com"),
             ("BOŞ HÜCRE", "1111111111", None, None, None),  # dosya içinde tekrar
             ("HATALI", "12", None, None, "x@y.com"),
@@ -65,7 +65,7 @@ def test_import_preview_and_apply():
 
 
 def test_import_empty_cells_keep_existing_values():
-    mukellef_repo.create(MukellefInput("FİRMA", "2222222222", "", "SGK9", "a@b.com"))
+    mukellef_repo.create(MukellefInput("FİRMA", "2222222222", "", "05329999999", "a@b.com"))
     pv = excel_io.build_preview(_xlsx([("FİRMA", "2222222222", None, None, None)]))
     assert pv.rows[0].durum == "ayni"
 
@@ -88,7 +88,7 @@ def test_import_bad_header():
 
 def test_export_roundtrip():
     mukellef_repo.create(MukellefInput("FİRMA 1", "0000000001", "", "", "a@b.com"))
-    mukellef_repo.create(MukellefInput("FİRMA 2", "", VALID_TC, "001", ""))
+    mukellef_repo.create(MukellefInput("FİRMA 2", "", VALID_TC, "02121234567", ""))
     pv = excel_io.build_preview(excel_io.export_mukellefler())
     assert [r.durum for r in pv.rows] == ["ayni", "ayni"]
 
@@ -98,7 +98,7 @@ def _xls(rows) -> bytes:
 
     wb = xlwt.Workbook()
     ws = wb.add_sheet("Mükellefler")
-    for r, row in enumerate([("Firma Ünvanı", "Vergi No", "TC Kimlik No", "SGK Sicil No", "Mail Adresi"), *rows]):
+    for r, row in enumerate([("Firma Ünvanı", "Vergi No", "TC Kimlik No", "Telefon", "Mail Adresi"), *rows]):
         for c, value in enumerate(row):
             if value is not None:
                 ws.write(r, c, value)
@@ -108,7 +108,7 @@ def _xls(rows) -> bytes:
 
 
 def test_import_old_xls_format():
-    content = _xls([("ÇELİK İNŞAAT", 123456789, None, "SGK1", "a@b.com"), ("ŞAHIS", None, float(VALID_TC), None, None)])
+    content = _xls([("ÇELİK İNŞAAT", 123456789, None, "05321234567", "a@b.com"), ("ŞAHIS", None, float(VALID_TC), None, None)])
     assert content[:4] == b"\xd0\xcf\x11\xe0"
     pv = excel_io.build_preview(content)
     assert [(r.durum, r.data.firma_unvani, r.data.vergi_no, r.data.tc_no) for r in pv.rows] == [
@@ -120,3 +120,31 @@ def test_import_old_xls_format():
 def test_import_html_disguised_as_xls():
     with pytest.raises(excel_io.ExcelFormatError, match="web sayfası"):
         excel_io.build_preview(b"<html><table><tr><td>Firma</td></tr></table></html>")
+
+
+def test_telefon_validation_and_excel_leading_zero():
+    mid = mukellef_repo.create(MukellefInput("TEL FİRMA", "3333333333", "", "  +90 (532)  123-45-67 ", ""))
+    assert mukellef_repo.get(mid)["telefon"] == "+90 (532) 123-45-67"
+    for bad in ("abc", "12345"):
+        with pytest.raises(ValidationError) as exc:
+            mukellef_repo.create(MukellefInput("X", "4444444440", "", bad, ""))
+        assert "telefon" in exc.value.errors
+    pv = excel_io.build_preview(_xlsx([("SAYI TEL", "5555555555", None, 5321234567, None)]))
+    assert pv.rows[0].data.telefon == "05321234567"
+
+
+def test_migration_clears_sgk_values(tmp_path, monkeypatch):
+    import sqlite3
+
+    from app import db, settings
+
+    monkeypatch.setenv("TAHAKKUK_DATA_DIR", str(tmp_path / "eski"))
+    conn = sqlite3.connect(settings.db_path())
+    conn.executescript(db.SCHEMA_V1 + "PRAGMA user_version = 1;")
+    conn.execute("INSERT INTO mukellef (firma_unvani, firma_norm, vergi_no, sgk_sicil_no) VALUES ('A', 'a', '1', 'SGK1')")
+    conn.commit()
+    conn.close()
+    db.init()
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM mukellef").fetchone()
+    assert "sgk_sicil_no" not in row.keys() and row["telefon"] is None and row["firma_unvani"] == "A"

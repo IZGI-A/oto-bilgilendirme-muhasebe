@@ -9,7 +9,8 @@ from . import db
 from .matcher import normalize
 
 _EMAIL = re.compile(r"^[^@\s;,]+@[^@\s;,]+\.[^@\s;,]+$")
-FIELDS = ("firma_unvani", "vergi_no", "tc_no", "sgk_sicil_no", "mail")
+_PHONE = re.compile(r"^\+?[\d\s().-]+$")
+FIELDS = ("firma_unvani", "vergi_no", "tc_no", "telefon", "mail")
 
 
 class ValidationError(ValueError):
@@ -23,7 +24,7 @@ class MukellefInput:
     firma_unvani: str = ""
     vergi_no: str = ""
     tc_no: str = ""
-    sgk_sicil_no: str = ""
+    telefon: str = ""
     mail: str = ""
     errors: dict[str, str] = field(default_factory=dict)
 
@@ -55,7 +56,7 @@ def clean(data: MukellefInput) -> MukellefInput:
         firma_unvani=" ".join((data.firma_unvani or "").split()),
         vergi_no=digits_only(data.vergi_no),
         tc_no=digits_only(data.tc_no),
-        sgk_sicil_no=(data.sgk_sicil_no or "").strip(),
+        telefon=" ".join((data.telefon or "").split()),
     )
     mails = split_mails(data.mail)
     out.mail = "; ".join(mails)
@@ -68,6 +69,8 @@ def clean(data: MukellefInput) -> MukellefInput:
         errors["tc_no"] = "TC kimlik no geçersiz"
     if not out.vergi_no and not out.tc_no:
         errors["vergi_no"] = "Vergi no veya TC kimlik no girilmeli"
+    if out.telefon and (not _PHONE.match(out.telefon) or not 7 <= len(digits_only(out.telefon)) <= 15):
+        errors["telefon"] = "Telefon numarası geçersiz"
     bad = [m for m in mails if not _EMAIL.match(m)]
     if bad:
         errors["mail"] = "Geçersiz mail: " + ", ".join(bad)
@@ -80,7 +83,7 @@ def _params(data: MukellefInput) -> dict:
         "firma_norm": normalize(data.firma_unvani),
         "vergi_no": data.vergi_no or None,
         "tc_no": data.tc_no or None,
-        "sgk_sicil_no": data.sgk_sicil_no,
+        "telefon": data.telefon,
         "mail": data.mail,
     }
 
@@ -101,8 +104,8 @@ def create(data: MukellefInput) -> int:
     try:
         with db.connect() as conn:
             cur = conn.execute(
-                "INSERT INTO mukellef (firma_unvani, firma_norm, vergi_no, tc_no, sgk_sicil_no, mail) "
-                "VALUES (:firma_unvani, :firma_norm, :vergi_no, :tc_no, :sgk_sicil_no, :mail)",
+                "INSERT INTO mukellef (firma_unvani, firma_norm, vergi_no, tc_no, telefon, mail) "
+                "VALUES (:firma_unvani, :firma_norm, :vergi_no, :tc_no, :telefon, :mail)",
                 _params(data),
             )
             return cur.lastrowid
@@ -118,7 +121,7 @@ def update(mid: int, data: MukellefInput) -> None:
         with db.connect() as conn:
             conn.execute(
                 "UPDATE mukellef SET firma_unvani=:firma_unvani, firma_norm=:firma_norm, "
-                "vergi_no=:vergi_no, tc_no=:tc_no, sgk_sicil_no=:sgk_sicil_no, mail=:mail, "
+                "vergi_no=:vergi_no, tc_no=:tc_no, telefon=:telefon, mail=:mail, "
                 "updated_at=datetime('now', 'localtime') WHERE id=:id",
                 {**_params(data), "id": mid},
             )

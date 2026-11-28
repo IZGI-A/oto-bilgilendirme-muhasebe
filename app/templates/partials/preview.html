@@ -30,7 +30,7 @@
   {% if not pv.rows %}
     <p class="muted">Bu tarih aralığında değiştirilmiş tahakkuk dosyası bulunamadı.</p>
   {% else %}
-  <form hx-post="/gonder" hx-target="#job" hx-swap="innerHTML"
+  <form id="preview-form" hx-post="/gonder" hx-target="#job" hx-swap="innerHTML"
         hx-confirm="Seçilen dosyalar mükelleflere mail olarak gönderilecek. Onaylıyor musunuz?"
         hx-on::after-request="if(event.detail.successful) window.scrollTo({top:0, behavior:'smooth'})">
     <input type="hidden" name="preview_id" value="{{ pv.id }}">
@@ -39,16 +39,15 @@
         <col style="width:36px"><col style="width:22%"><col style="width:18%"><col><col style="width:160px">
       </colgroup>
       <thead>
-        <tr><th><input type="checkbox" title="Tümünü seç" onchange="document.querySelectorAll('.file-cb:not(:disabled)').forEach(c => c.checked = this.checked); updateCount()"></th>
-            <th>Mükellef / Klasör</th><th>Alıcı</th><th>Dosyalar</th><th>Durum</th></tr>
+        <tr><th><input type="checkbox" class="all-cb" id="cb-mukellef" title="Tüm mükellefleri seç"></th>
+            <th><label for="cb-mukellef">Mükellef / Klasör</label></th><th>Alıcı</th>
+            <th><label><input type="checkbox" class="all-cb" title="Tüm dosyaları seç"> Dosyalar</label></th><th>Durum</th></tr>
       </thead>
       <tbody>
       {% for row in pv.rows %}
         {% set sendable = row.mukellef is not none and row.recipients %}
         <tr class="{{ 'muted-row' if not sendable }}">
-          <td><input type="checkbox" {{ 'disabled' if not sendable }}
-                     {{ 'checked' if sendable and row.files|selectattr('sent_at', 'none')|list }}
-                     onchange="this.closest('tr').querySelectorAll('.file-cb').forEach(c => c.checked = this.checked); updateCount()"></td>
+          <td><input type="checkbox" class="row-cb" title="Mükellefin tüm dosyalarını seç" {{ 'disabled' if not sendable }}></td>
           <td>
             {% if row.mukellef %}<b>{{ row.mukellef.firma_unvani }}</b><br>{% endif %}
             <span class="muted">📁 {{ row.folders|join(', ') }}</span>
@@ -58,11 +57,20 @@
             <ul class="files">
             {% for f in row.files %}
               <li>
-                <input type="checkbox" class="file-cb" name="dosya" value="{{ f.id }}" onchange="updateCount()"
-                       {{ 'disabled' if not sendable }} {{ 'checked' if sendable and not f.sent_at }}>
+                <input type="checkbox" class="file-cb" name="dosya" value="{{ f.id }}"
+                       {{ 'data-sent' if f.sent_at }} {{ 'disabled' if not sendable }} {{ 'checked' if sendable and not f.sent_at }}>
                 <div>
-                  <div class="fname">{{ f.info.name }}</div>
-                  <div class="meta">{{ f.info.folder }} · {{ f.info.size|filesize }} · {{ f.info.mtime|ts }}{% if f.sent_at %} · <span class="badge b-info">gönderildi {{ f.sent_at|trdate }}</span>{% endif %}</div>
+                  <div class="fline">
+                    <button type="button" class="ftoggle" aria-expanded="false" aria-controls="fd-{{ f.id }}"
+                            aria-label="{{ f.info.name }} ayrıntıları" title="Ayrıntıları göster"></button>
+                    <a class="fname" href="/dosya/{{ pv.id }}/{{ f.id }}" target="_blank" rel="noopener" title="Dosyayı aç">{{ f.info.name }}</a>
+                    {% if f.sent_at %}<span class="badge b-info">gönderildi {{ f.sent_at|trdate }}</span>{% endif %}
+                  </div>
+                  <dl class="fdetail" id="fd-{{ f.id }}" hidden>
+                    <dt>Boyut</dt><dd>{{ f.info.size|filesize }}</dd>
+                    <dt>Tarih</dt><dd>{{ f.info.mtime|ts }}</dd>
+                    <dt>Yol</dt><dd class="fpath">{{ f.info.path }}</dd>
+                  </dl>
                 </div>
               </li>
             {% endfor %}
@@ -75,18 +83,62 @@
       </tbody>
     </table>
     <div class="sticky-actions">
-      <label class="select-all-mobile" style="margin:0;font-weight:400"><input type="checkbox" onchange="document.querySelectorAll('.file-cb:not(:disabled)').forEach(c => c.checked = this.checked); updateCount()"> Tümü</label>
+      <label class="select-all-mobile" style="margin:0;font-weight:400"><input type="checkbox" class="all-cb"> Tümü</label>
       <button type="submit" id="send-btn">Seçilenleri gönder</button>
       <span id="sel-count" class="muted"></span>
     </div>
   </form>
   <script>
-    function updateCount() {
-      const n = document.querySelectorAll('.file-cb:checked').length;
+  (function () {
+    // Sekme değişip geri dönülünce seçimler korunsun (sadece bu tarayıcı sekmesinde)
+    const KEY = 'tahakkuk-secim:{{ pv.id }}';
+    const form = document.getElementById('preview-form');
+    const files = scope => [...(scope || form).querySelectorAll('.file-cb:not(:disabled)')];
+    const mark = (box, list) => {
+      const n = list.filter(c => c.checked).length;
+      box.checked = list.length > 0 && n === list.length;
+      box.indeterminate = n > 0 && n < list.length;
+    };
+    function refresh(save) {
+      form.querySelectorAll('.row-cb').forEach(rc => mark(rc, files(rc.closest('tr'))));
+      const all = files();
+      form.querySelectorAll('.all-cb').forEach(b => mark(b, all));
+      const n = all.filter(c => c.checked).length;
       document.getElementById('sel-count').textContent = n + ' dosya seçili';
       document.getElementById('send-btn').disabled = n === 0;
+      if (!save) return;
+      try {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const k = sessionStorage.key(i);
+          if (k.startsWith('tahakkuk-secim:') && k !== KEY) sessionStorage.removeItem(k);
+        }
+        sessionStorage.setItem(KEY, JSON.stringify(all.filter(c => c.checked).map(c => c.value)));
+      } catch (e) {}
     }
-    updateCount();
+    form.addEventListener('click', e => {
+      const t = e.target.closest('.ftoggle');
+      if (!t) return;
+      const open = t.getAttribute('aria-expanded') !== 'true';
+      t.setAttribute('aria-expanded', open);
+      t.title = open ? 'Ayrıntıları gizle' : 'Ayrıntıları göster';
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !open;
+    });
+    form.addEventListener('change', e => {
+      const t = e.target;
+      if (t.classList.contains('all-cb')) files().forEach(c => c.checked = t.checked);
+      else if (t.classList.contains('row-cb')) files(t.closest('tr')).forEach(c => c.checked = t.checked);
+      refresh(true);
+    });
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(KEY));
+      if (Array.isArray(saved)) {
+        const set = new Set(saved);
+        // Arada gönderilmiş dosyalar yanlışlıkla tekrar gönderilmesin
+        files().forEach(c => c.checked = set.has(c.value) && !c.hasAttribute('data-sent'));
+      }
+    } catch (e) {}
+    refresh(false);
+  })();
   </script>
   {% endif %}
 </div>

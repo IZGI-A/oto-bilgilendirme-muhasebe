@@ -24,8 +24,9 @@
       </div>
     </div>
     <div class="field">
-      <label for="sgk_sicil_no">SGK sicil no</label>
-      <input class="wide" type="text" id="sgk_sicil_no" name="sgk_sicil_no" value="{{ m.sgk_sicil_no }}">
+      <label for="telefon">Telefon</label>
+      <input class="wide" type="tel" id="telefon" name="telefon" value="{{ m.telefon }}" placeholder="0532 123 45 67">
+      {% if errors.telefon %}<div class="err-text">{{ errors.telefon }}</div>{% endif %}
     </div>
     <div class="field">
       <label for="mail">Mail adresi</label>

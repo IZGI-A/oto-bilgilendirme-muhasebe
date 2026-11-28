@@ -132,6 +132,19 @@ def build(
     )
 
 
+def refresh_sent(pv: Preview) -> None:
+    """Önizleme sonradan tekrar gösterildiğinde (sekme değişince) arada gönderilen dosyaları işaretler."""
+    sent = sent_lookup([f.info for row in pv.rows for f in row.files])
+    for row in pv.rows:
+        for f in row.files:
+            f.sent_at = sent.get((f.info.path, f.info.size, f.info.mtime))
+        if row.status in ("hazir", "gonderildi") and row.files:
+            if all(f.sent_at for f in row.files):
+                row.status, row.note = "gonderildi", "Tüm dosyalar daha önce gönderildi"
+            else:
+                row.status, row.note = "hazir", ""
+
+
 class PreviewStore:
     """Son önizlemeleri bellekte tutar (gönderimde sadece önizlemedeki dosyalar kabul edilir)."""
 
@@ -149,6 +162,10 @@ class PreviewStore:
     def get(self, preview_id: str) -> Preview | None:
         with self._lock:
             return self._items.get(preview_id)
+
+    def latest(self) -> Preview | None:
+        with self._lock:
+            return next(reversed(self._items.values()), None)
 
 
 store = PreviewStore()

@@ -66,8 +66,14 @@ CREATE TABLE gonderilen_dosya (
 CREATE INDEX ix_gonderilen_imza ON gonderilen_dosya(yol, boyut, mtime);
 """
 
+# SGK sicil no yerine telefon numarası tutulur; eski SGK değerleri silinir
+MIGRATION_V2 = """
+ALTER TABLE mukellef RENAME COLUMN sgk_sicil_no TO telefon;
+UPDATE mukellef SET telefon = NULL;
+"""
+
 # Her eleman bir sürüm yükseltmesi: MIGRATIONS[0] şemayı 0 -> 1'e taşır.
-MIGRATIONS = [SCHEMA_V1]
+MIGRATIONS = [SCHEMA_V1, MIGRATION_V2]
 
 
 def _connect() -> sqlite3.Connection:

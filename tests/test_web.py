@@ -91,3 +91,37 @@ def test_ping_and_url(client):
     assert client.get(PING_PATH).text == APP_ID
     assert app_url(80) == "http://tahakkukmail.localhost/"
     assert app_url(8765) == "http://tahakkukmail.localhost:8765/"
+
+
+def test_scan_kept_after_navigation_and_file_view(client, zirvedata):
+    settings.save(settings.Settings(zirvedata_path=str(zirvedata)))
+    mukellef_repo.create(MukellefInput("AHMET YILMAZ", "1000000001", "", "", "a@x.com"))
+    f = make_file(zirvedata / "AHMET YILMAZ" / "DOKÜMANLAR" / "TAHAKKUK" / "kdv.pdf", datetime(2026, 10, 5))
+    make_file(zirvedata / "AHMET YILMAZ" / "DOKÜMANLAR" / "TAHAKKUK" / "sayfa.html", datetime(2026, 10, 5))
+    r = client.post("/tara", data={"baslangic": "2026-10-01", "bitis": "2026-10-31"})
+    # Boyut, tarih ve yol kapalı ayrıntı bölümünde
+    assert re.search(r'<dl class="fdetail" id="fd-\d+" hidden>', r.text) and str(f) in r.text
+    links = dict((name, url) for url, name in re.findall(r'href="(/dosya/[0-9a-f]+/\d+)"[^>]*>([^<]+)</a>', r.text))
+    assert set(links) == {"kdv.pdf", "sayfa.html"}
+
+    page = client.get("/")
+    assert "kdv.pdf" in page.text and 'value="2026-10-01"' in page.text and 'value="2026-10-31"' in page.text
+
+    pdf = client.get(links["kdv.pdf"])
+    assert pdf.status_code == 200 and pdf.content == f.read_bytes()
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.headers["content-disposition"].startswith("inline")
+    # HTML dosyası uygulamanın adresinde çalıştırılmaz, indirilir
+    page_file = client.get(links["sayfa.html"])
+    assert page_file.headers["content-disposition"].startswith("attachment")
+    assert page_file.headers["content-type"] == "application/octet-stream"
+    assert client.get("/dosya/yok/1").status_code == 404
+    assert client.get(links["kdv.pdf"].rsplit("/", 1)[0] + "/999").status_code == 404
+
+
+def test_settings_html_body_is_sanitized(client):
+    form = {"subject_template": "k", "body_template": "<b>{firma}</b><script>x()</script>", "body_format": "html"}
+    client.post("/ayarlar", data=form)
+    cfg = settings.load()
+    assert cfg.body_is_html and cfg.body_template == "<b>{firma}</b>"
+    assert "<b>{firma}</b>" in client.get("/ayarlar").text

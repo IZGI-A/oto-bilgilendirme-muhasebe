@@ -146,16 +146,16 @@ def build_excel() -> list[str]:
     wb = Workbook()
     ws = wb.active
     ws.title = "Mükellefler"
-    ws.append(["Firma Ünvanı", "Vergi No", "TC Kimlik No", "SGK Sicil No", "Mail Adresi"])
+    ws.append(["Firma Ünvanı", "Vergi No", "TC Kimlik No", "Telefon", "Mail Adresi"])
     for cell in ws[1]:
         cell.font = Font(bold=True)
     rows = [
-        ["AHMET YILMAZ", "1234567890", tckn("123456789"), "1234567.01", "ahmet.yilmaz@example.com"],
-        ["Çelik İnşaat Ticaret Limited Şirketi", "2345678901", None, "2345678.01", "muhasebe@celik.example.com; patron@celik.example.com"],
+        ["AHMET YILMAZ", "1234567890", tckn("123456789"), "0532 111 22 33", "ahmet.yilmaz@example.com"],
+        ["Çelik İnşaat Ticaret Limited Şirketi", "2345678901", None, "0212 444 55 66", "muhasebe@celik.example.com; patron@celik.example.com"],
         ["AYŞE KAYA", None, tckn("234567891"), None, "ayse.kaya@example.com"],
-        ["DEMİR GIDA ANONİM ŞİRKETİ", "3456789012", None, "3456789.01", "info@demirgida.example.com"],
+        ["DEMİR GIDA ANONİM ŞİRKETİ", "3456789012", None, "05051234567", "info@demirgida.example.com"],
         ["MEHMET ÖZTÜRK", "4567890123", tckn("345678912"), None, None],
-        ["YILDIZ TEKSTİL SAN. VE TİC. LTD. ŞTİ.", "5678901234", None, "5678901.01", "yildiz@example.com"],
+        ["YILDIZ TEKSTİL SAN. VE TİC. LTD. ŞTİ.", "5678901234", None, "+90 532 765 43 21", "yildiz@example.com"],
         ["KORKMAZ OTOMOTİV", 678901234, None, None, "korkmaz@example.com"],  # sayı olarak girilmiş, baştaki 0 silinmiş
         ["AKIN ELEKTRONİK", "7890123456", None, None, "akin@example.com"],
         ["SELİN ŞAHİN", None, tckn("456789123"), None, "selin@example.com"],

@@ -40,5 +40,5 @@
   <p class="muted" style="margin:10px 0 0">Değiştirilme tarihi bu aralıkta olan tahakkuk dosyaları listelenir. Gönderim yapılmadan önce onayınız istenir.</p>
 </div>
 
-<div id="preview"></div>
+<div id="preview">{% if pv %}{% include "partials/preview.html" %}{% endif %}</div>
 {% endblock %}

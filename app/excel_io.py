@@ -17,7 +17,7 @@ COLUMNS = [
     ("firma_unvani", "Firma Ünvanı"),
     ("vergi_no", "Vergi No"),
     ("tc_no", "TC Kimlik No"),
-    ("sgk_sicil_no", "SGK Sicil No"),
+    ("telefon", "Telefon"),
     ("mail", "Mail Adresi"),
 ]
 
@@ -25,7 +25,7 @@ _HEADER_ALIASES = {
     "firma_unvani": {"firma unvani", "unvan", "unvani", "firma", "firma adi", "mukellef", "ad soyad unvan"},
     "vergi_no": {"vergi no", "vergi numarasi", "vkn", "vergi kimlik no"},
     "tc_no": {"tc kimlik no", "tc no", "tckn", "tc", "tc kimlik numarasi", "kimlik no"},
-    "sgk_sicil_no": {"sgk sicil no", "sgk no", "sgk", "sgk sicil numarasi", "sicil no"},
+    "telefon": {"telefon", "telefon no", "telefon numarasi", "tel", "tel no", "gsm", "cep", "cep telefonu", "cep tel"},
     "mail": {"mail adresi", "mail", "e posta", "eposta", "email", "e mail", "mail adresleri"},
 }
 _HEADER_LOOKUP = {alias: key for key, aliases in _HEADER_ALIASES.items() for alias in aliases}
@@ -72,6 +72,13 @@ def _fix_vergi_no(value: str) -> str:
     if len(digits) == 9:
         digits = digits.zfill(10)
     return digits
+
+
+def _fix_telefon(value: str) -> str:
+    # Excel sayıya çevirince baştaki sıfır silinir: 5321234567 -> 05321234567
+    if value.isdigit() and len(value) == 10 and value[0] in "2345":
+        return "0" + value
+    return value
 
 
 _OLE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # eski .xls (Excel 97-2003)
@@ -143,6 +150,8 @@ def read_rows(content: bytes) -> list[tuple[int, MukellefInput]]:
             continue
         if "vergi_no" in values:
             values["vergi_no"] = _fix_vergi_no(values["vergi_no"])
+        if values.get("telefon"):
+            values["telefon"] = _fix_telefon(values["telefon"])
         out.append((idx, MukellefInput(**values)))
     return out
 
@@ -207,13 +216,13 @@ def apply_preview(preview: ImportPreview) -> tuple[int, int]:
     updates = [r for r in preview.rows if r.durum == "guncelle"]
     with db.transaction() as conn:
         conn.executemany(
-            "INSERT INTO mukellef (firma_unvani, firma_norm, vergi_no, tc_no, sgk_sicil_no, mail) "
-            "VALUES (:firma_unvani, :firma_norm, :vergi_no, :tc_no, :sgk_sicil_no, :mail)",
+            "INSERT INTO mukellef (firma_unvani, firma_norm, vergi_no, tc_no, telefon, mail) "
+            "VALUES (:firma_unvani, :firma_norm, :vergi_no, :tc_no, :telefon, :mail)",
             [mukellef_repo._params(r.data) for r in inserts],
         )
         conn.executemany(
             "UPDATE mukellef SET firma_unvani=:firma_unvani, firma_norm=:firma_norm, vergi_no=:vergi_no, "
-            "tc_no=:tc_no, sgk_sicil_no=:sgk_sicil_no, mail=:mail, aktif=1, "
+            "tc_no=:tc_no, telefon=:telefon, mail=:mail, aktif=1, "
             "updated_at=datetime('now', 'localtime') WHERE id=:id",
             [{**mukellef_repo._params(r.data), "id": r.mukellef_id} for r in updates],
         )
@@ -240,7 +249,7 @@ def export_mukellefler() -> bytes:
     ws = wb.active
     ws.title = "Mükellefler"
     rows = [
-        [r["firma_unvani"], r["vergi_no"] or "", r["tc_no"] or "", r["sgk_sicil_no"] or "", r["mail"]]
+        [r["firma_unvani"], r["vergi_no"] or "", r["tc_no"] or "", r["telefon"] or "", r["mail"]]
         for r in mukellef_repo.all_rows(include_passive=False)
     ]
     # Numaralar metin olarak yazılır, baştaki sıfırlar korunur

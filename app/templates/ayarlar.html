@@ -4,7 +4,7 @@
 {% if saved %}<p class="ok">Ayarlar kaydedildi.</p>{% endif %}
 {% if password_error %}<div class="alert err">{{ password_error }}</div>{% endif %}
 
-<form method="post" action="/ayarlar">
+<form method="post" action="/ayarlar" id="settings-form">
 <div class="card">
   <h2>Klasörler</h2>
   <div class="field">
@@ -94,16 +94,130 @@
 </div>
 
 <div class="card">
-  <h2>Mail şablonu</h2>
-  <div class="field">
-    <label for="subject_template">Konu</label>
-    <input class="wide" type="text" id="subject_template" name="subject_template" value="{{ cfg.subject_template }}" required>
+  <div class="card-head">
+    <div>
+      <h2>Mail şablonu</h2>
+      <p class="muted">Mükelleflere gidecek mailin konusu ve içeriği. Önizleme, mailin örnek bir mükellefe nasıl görüneceğini gösterir.</p>
+    </div>
+    <button type="button" class="link-btn" id="tpl-reset">Varsayılan şablona dön</button>
   </div>
-  <div class="field">
-    <label for="body_template">İçerik</label>
-    <textarea id="body_template" name="body_template" required>{{ cfg.body_template }}</textarea>
-    <small>Kullanılabilir alanlar: <code>{firma}</code> <code>{baslangic}</code> <code>{bitis}</code> <code>{dosya_listesi}</code></small>
+
+  <div class="tpl-layout">
+    <div class="tpl-edit">
+      <div class="field">
+        <label for="subject_template">Konu</label>
+        <input class="wide" type="text" id="subject_template" name="subject_template" value="{{ cfg.subject_template }}" required>
+        <div class="chips" aria-label="Konuya alan ekle">
+          <span class="chips-label">Alan ekle:</span>
+          <button type="button" class="chip" data-subject-ph="firma">+ Firma adı</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label id="body-label">İçerik</label>
+        <div class="editor">
+          <div class="editor-toolbar" role="toolbar" aria-label="Biçimlendirme">
+            <div class="tb-group">
+              <button type="button" class="tb" data-cmd="undo" aria-label="Geri al" title="Geri al (Ctrl+Z)">
+                <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+              <button type="button" class="tb" data-cmd="redo" aria-label="Yinele" title="Yinele (Ctrl+Y)">
+                <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+            </div>
+            <div class="tb-group">
+              <select id="ed-size" class="tb-select" aria-label="Yazı boyutu" title="Yazı boyutu">
+                <option value="" hidden>Boyut</option>
+                <option value="2">Küçük</option>
+                <option value="3">Normal</option>
+                <option value="4">Orta</option>
+                <option value="5">Büyük</option>
+                <option value="6">Çok büyük</option>
+              </select>
+            </div>
+            <div class="tb-group">
+              <button type="button" class="tb" data-cmd="bold" data-state aria-label="Kalın" title="Kalın (Ctrl+B)"><b>K</b></button>
+              <button type="button" class="tb" data-cmd="italic" data-state aria-label="İtalik" title="İtalik (Ctrl+I)"><i style="font-family:Georgia,serif">İ</i></button>
+              <button type="button" class="tb" data-cmd="underline" data-state aria-label="Altı çizili" title="Altı çizili (Ctrl+U)"><u>A</u></button>
+              <details class="tb-pop" data-cmd="foreColor">
+                <summary class="tb" aria-label="Yazı rengi" title="Yazı rengi">
+                  <span class="color-a">A<span class="color-bar" style="background:#b42318"></span></span><span class="caret">▾</span>
+                </summary>
+                <div class="pop-panel" role="group" aria-label="Yazı rengi">
+                  <div class="pop-title">Yazı rengi</div>
+                  {% for c, n in [('#1f2430', 'Siyah'), ('#6b7280', 'Gri'), ('#b42318', 'Kırmızı'), ('#c2410c', 'Turuncu'), ('#1b7f3b', 'Yeşil'), ('#1f5fbf', 'Mavi'), ('#6d28d9', 'Mor')] %}
+                  <button type="button" class="swatch" data-color="{{ c }}" style="background:{{ c }}" aria-label="{{ n }}" title="{{ n }}"></button>
+                  {% endfor %}
+                  <label class="swatch custom" title="Başka renk" aria-label="Başka renk"><input type="color" value="#c0392b">+</label>
+                </div>
+              </details>
+              <details class="tb-pop" data-cmd="hiliteColor">
+                <summary class="tb" aria-label="Vurgu rengi" title="Vurgu (arka plan) rengi">
+                  <span class="color-a">
+                    <svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+                    <span class="color-bar" style="background:#fde047"></span>
+                  </span><span class="caret">▾</span>
+                </summary>
+                <div class="pop-panel" role="group" aria-label="Vurgu rengi">
+                  <div class="pop-title">Vurgu rengi</div>
+                  {% for c, n in [('#fef08a', 'Sarı'), ('#bbf7d0', 'Yeşil'), ('#bfdbfe', 'Mavi'), ('#fbcfe8', 'Pembe'), ('#fed7aa', 'Turuncu'), ('#e9d5ff', 'Mor'), ('#e5e7eb', 'Gri')] %}
+                  <button type="button" class="swatch" data-color="{{ c }}" style="background:{{ c }}" aria-label="{{ n }}" title="{{ n }}"></button>
+                  {% endfor %}
+                  <label class="swatch custom" title="Başka renk" aria-label="Başka renk"><input type="color" value="#fde047">+</label>
+                  <button type="button" class="pop-clear" data-color="transparent">Vurguyu kaldır</button>
+                </div>
+              </details>
+            </div>
+            <div class="tb-group">
+              <button type="button" class="tb" data-cmd="insertUnorderedList" data-state aria-label="Madde işaretli liste" title="Madde işaretli liste">
+                <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button>
+              <button type="button" class="tb" data-cmd="insertOrderedList" data-state aria-label="Numaralı liste" title="Numaralı liste">
+                <svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 4.5h1.5V9M4 9h3M4 14.5c.5-.7 2.8-.9 2.8.6 0 1.2-2.8 2-2.8 3.4h3" stroke-width="1.4"/></svg></button>
+            </div>
+            <div class="tb-group">
+              <button type="button" class="tb" data-cmd="removeFormat" aria-label="Biçimi temizle" title="Seçili metnin biçimini temizle">
+                <svg viewBox="0 0 24 24"><path d="M6 5h12M12 5l-3 14M4 20l16-16" /></svg></button>
+            </div>
+          </div>
+          <div id="body-editor" class="editor-area" contenteditable="true" role="textbox" aria-multiline="true"
+               aria-labelledby="body-label" spellcheck="true">{{ body_html|safe }}</div>
+          <div class="chips editor-chips" aria-label="İçeriğe alan ekle">
+            <span class="chips-label">Alan ekle:</span>
+            {% for key, label in placeholders %}
+            <button type="button" class="chip" data-body-ph="{{ key }}">+ {{ label }}</button>
+            {% endfor %}
+          </div>
+        </div>
+        <input type="hidden" name="body_template" id="body_template">
+        <input type="hidden" name="body_format" value="html">
+        <small>Mavi etiketler gönderimde her mükellefin kendi bilgileriyle değiştirilir. Biçimlendirmek için metni seçip araç çubuğunu kullanın; yapıştırılan metin biçimsiz eklenir.</small>
+        <div id="body-error" class="err-text" hidden>İçerik boş olamaz.</div>
+      </div>
+    </div>
+
+    <div class="tpl-preview" aria-label="Mail önizlemesi">
+      <div class="preview-title">Önizleme <span class="muted">· örnek mükellef</span></div>
+      <div class="mail-mock">
+        <div class="mail-head">
+          <div class="mail-subject" id="pv-subject"></div>
+          <div class="mail-meta">
+            <span class="avatar" aria-hidden="true">{{ (cfg.sender_name or cfg.sender_email or 'T')[:1]|upper }}</span>
+            <div>
+              <div><b>{{ cfg.sender_name or cfg.sender_email or 'Gönderen' }}</b>{% if cfg.sender_name and cfg.sender_email %} <span class="muted">&lt;{{ cfg.sender_email }}&gt;</span>{% endif %}</div>
+              <div class="muted">Alıcı: muhasebe@ornekfirma.com</div>
+            </div>
+          </div>
+        </div>
+        <div class="mail-body" id="pv-body"></div>
+        <div class="mail-attach">
+          <span class="attach">📄 ornek_kdv_tahakkuk.pdf</span>
+          <span class="attach">📄 ornek_muhtasar_tahakkuk.pdf</span>
+        </div>
+      </div>
+    </div>
   </div>
+</div>
+
+<div class="card">
+  <h2>Gönderim</h2>
   <div class="grid2">
     <div class="field">
       <label for="send_delay_sec">Mailler arası bekleme (saniye)</label>
@@ -117,7 +231,12 @@
     </div>
   </div>
 </div>
-<p><button type="submit">Ayarları kaydet</button></p>
+<div class="save-bar">
+  <button type="submit">Ayarları kaydet</button>
+  <span id="dirty-note" class="muted" hidden>Kaydedilmemiş değişiklikler var</span>
+</div>
+<template id="default-subject">{{ default_subject }}</template>
+<template id="default-body">{{ default_body_html|safe }}</template>
 </form>
 
 <div class="card">
@@ -157,5 +276,179 @@
     }
   }
   toggleMode();
+
+  (function () {
+    const LABELS = {{ placeholders_js|tojson }};
+    const SAMPLE = {
+      firma: 'ÖRNEK FİRMA A.Ş.',
+      baslangic: '{{ sample_start }}',
+      bitis: '{{ sample_end }}',
+      dosya_listesi: '- ornek_kdv_tahakkuk.pdf<br>- ornek_muhtasar_tahakkuk.pdf',
+    };
+    const form = document.getElementById('settings-form');
+    const ed = document.getElementById('body-editor');
+    const subject = document.getElementById('subject_template');
+    const pvSubject = document.getElementById('pv-subject');
+    const pvBody = document.getElementById('pv-body');
+    const PH = /\{(firma|baslangic|bitis|dosya_listesi)\}/g;
+
+    // {firma} gibi alanlar düzenleyicide silinip taşınabilen tek parça etiketler olarak gösterilir
+    function chip(key) {
+      const el = document.createElement('span');
+      el.className = 'ph';
+      el.contentEditable = 'false';
+      el.dataset.ph = key;
+      el.textContent = LABELS[key];
+      return el;
+    }
+    const HAS_PH = /\{(firma|baslangic|bitis|dosya_listesi)\}/;
+    function chipify(root) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) if (HAS_PH.test(walker.currentNode.data)) nodes.push(walker.currentNode);
+      const sel = document.getSelection();
+      nodes.forEach(node => {
+        const frag = document.createDocumentFragment();
+        let last = 0, lastChip = null;
+        node.data.replace(PH, (m, key, i) => {
+          lastChip = chip(key);
+          frag.append(node.data.slice(last, i), lastChip);
+          last = i + m.length;
+        });
+        const rest = document.createTextNode(node.data.slice(last));
+        frag.append(rest);
+        const hadCaret = sel.rangeCount && sel.anchorNode === node;
+        node.replaceWith(frag);
+        if (hadCaret) {
+          // Kullanıcı alanı elle yazdıysa imleç etiketin arkasında kalsın
+          const r = document.createRange();
+          r.setStart(rest, 0); r.collapse(true);
+          sel.removeAllRanges(); sel.addRange(r);
+        }
+      });
+    }
+    function serialize() {
+      const clone = ed.cloneNode(true);
+      clone.querySelectorAll('.ph').forEach(p => p.replaceWith('{' + p.dataset.ph + '}'));
+      return clone.innerHTML;
+    }
+    const escapeHtml = t => t.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+    function updatePreview() {
+      const subj = subject.value.replace(PH, (m, k) => k === 'dosya_listesi' ? '' : SAMPLE[k]);
+      pvSubject.textContent = subj.trim() || '(Konu yok)';
+      pvBody.innerHTML = serialize().replace(PH, (m, k) => k === 'dosya_listesi' ? SAMPLE[k] : escapeHtml(SAMPLE[k]));
+    }
+
+    // Kaydedilmemiş değişiklik uyarısı
+    let dirty = false;
+    function markDirty() {
+      dirty = true;
+      document.getElementById('dirty-note').hidden = false;
+    }
+    window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+    form.addEventListener('input', markDirty);
+    form.addEventListener('change', markDirty);
+
+    // Seçim, araç çubuğuna tıklayınca kaybolmasın
+    let saved = null;
+    document.addEventListener('selectionchange', () => {
+      const sel = document.getSelection();
+      if (sel.rangeCount && ed.contains(sel.anchorNode)) saved = sel.getRangeAt(0).cloneRange();
+      updateStates();
+    });
+    function restore() {
+      ed.focus();
+      if (saved) { const sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(saved); }
+    }
+    function exec(cmd, value) {
+      restore();
+      document.execCommand(cmd, false, value);
+      afterEdit();
+    }
+    function afterEdit() { updatePreview(); updateStates(); markDirty(); }
+    function updateStates() {
+      document.querySelectorAll('.tb[data-state]').forEach(b => {
+        let on = false;
+        try { on = document.activeElement === ed && document.queryCommandState(b.dataset.cmd); } catch (e) {}
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+
+    document.querySelectorAll('.editor-toolbar .tb, .swatch[data-color], .chip').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
+    document.querySelectorAll('.editor-toolbar button.tb').forEach(b => b.addEventListener('click', () => exec(b.dataset.cmd)));
+
+    const size = document.getElementById('ed-size');
+    size.addEventListener('change', () => { if (size.value) exec('fontSize', size.value); size.value = ''; });
+
+    // Yazı rengi ve vurgu rengi menüleri; seçilen renk düğmenin altındaki çizgide görünür
+    const pops = [...document.querySelectorAll('.tb-pop')];
+    pops.forEach(pop => {
+      const bar = pop.querySelector('.color-bar');
+      const apply = c => {
+        if (c !== 'transparent') bar.style.background = c;
+        exec(pop.dataset.cmd, c);
+        pop.open = false;
+      };
+      pop.querySelectorAll('[data-color]').forEach(b => {
+        b.addEventListener('mousedown', e => e.preventDefault());
+        b.addEventListener('click', () => apply(b.dataset.color));
+      });
+      pop.querySelector('input[type=color]').addEventListener('change', e => apply(e.target.value));
+      // Aynı anda tek menü açık kalsın
+      pop.addEventListener('toggle', () => { if (pop.open) pops.forEach(o => { if (o !== pop) o.open = false; }); });
+    });
+    document.addEventListener('click', e => pops.forEach(p => { if (!p.contains(e.target)) p.open = false; }));
+
+    document.querySelectorAll('[data-body-ph]').forEach(b => b.addEventListener('click', () => {
+      restore();
+      const sel = document.getSelection();
+      if (!sel.rangeCount || !ed.contains(sel.anchorNode)) {
+        // İmleç düzenleyicide değilse sona eklenir
+        const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
+        sel.removeAllRanges(); sel.addRange(r);
+      }
+      const html = chip(b.dataset.bodyPh).outerHTML + '&nbsp;';
+      document.execCommand('insertHTML', false, html);
+      afterEdit();
+    }));
+    document.querySelectorAll('[data-subject-ph]').forEach(b => b.addEventListener('click', () => {
+      const text = '{' + b.dataset.subjectPh + '}';
+      const start = subject.selectionStart ?? subject.value.length;
+      const end = subject.selectionEnd ?? subject.value.length;
+      subject.focus();
+      subject.setRangeText(text, start, end, 'end');
+      updatePreview(); markDirty();
+    }));
+
+    ed.addEventListener('paste', e => {
+      e.preventDefault();
+      document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+      chipify(ed);
+      afterEdit();
+    });
+    ed.addEventListener('input', () => { chipify(ed); updatePreview(); });
+    subject.addEventListener('input', updatePreview);
+
+    document.getElementById('tpl-reset').addEventListener('click', () => {
+      if (!confirm('Konu ve içerik varsayılan şablonla değiştirilsin mi? Kaydetmeden önce vazgeçebilirsiniz.')) return;
+      subject.value = document.getElementById('default-subject').content.textContent;
+      ed.innerHTML = document.getElementById('default-body').innerHTML;
+      chipify(ed);
+      afterEdit();
+    });
+
+    form.addEventListener('submit', e => {
+      const empty = !ed.innerText.trim();
+      document.getElementById('body-error').hidden = !empty;
+      if (empty) { e.preventDefault(); ed.focus(); return; }
+      document.getElementById('body_template').value = serialize();
+      dirty = false;
+    });
+
+    document.execCommand('styleWithCSS', false, false);
+    chipify(ed);
+    updatePreview();
+  })();
 </script>
 {% endblock %}

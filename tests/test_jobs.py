@@ -63,6 +63,9 @@ def test_preview_statuses(setup):
 
 
 def test_job_sends_one_mail_per_mukellef_and_prevents_resend(setup):
+    cfg = settings.load()
+    cfg.subject_template = "{firma} ({baslangic} - {bitis})"  # eski şablonlardaki tarih alanları çalışmaya devam eder
+    settings.save(cfg)
     fake = FakeSession()
     runner = jobs.JobRunner(fake)
     pv = _preview(setup)
@@ -154,3 +157,39 @@ def test_split_attachments_too_big():
 def test_ssl_context_has_certificates():
     # python.org macOS kurulumunda varsayılan depo boş; certifi ile en az bir kök sertifika yüklenmeli
     assert len(mailer.ssl_context().get_ca_certs()) > 0
+
+
+def test_html_template_sends_html_and_text(setup):
+    cfg = settings.load()
+    cfg.body_is_html = True
+    cfg.body_template = "<p>Sayın <b>{firma}</b>,</p><p>{dosya_listesi}</p>"
+    settings.save(cfg)
+    fake = FakeSession()
+    runner = jobs.JobRunner(fake)
+    pv = _preview(setup)
+    runner.start(jobs.create_job(pv, _all_ids(pv)))
+    runner.wait(10)
+    msg = fake.sent[0]
+    html = msg.get_body(("html",)).get_content()
+    text = msg.get_body(("plain",)).get_content()
+    assert "Sayın <b>AHMET YILMAZ</b>" in html and "- 1000000001_1.pdf<br>- 1000000001_2.pdf" in html
+    assert "Sayın AHMET YILMAZ," in text and "- 1000000001_2.pdf" in text
+    assert len(list(msg.iter_attachments())) == 2
+
+
+def test_html_template_escapes_values():
+    cfg = settings.Settings(body_is_html=True, body_template="<b>{firma}</b> {dosya_listesi}")
+    text, html = mailer.render_body(cfg, "A&B <LTD>", ["<x>.pdf"], baslangic="1", bitis="2")
+    assert html == "<b>A&amp;B &lt;LTD&gt;</b> - &lt;x&gt;.pdf"
+    assert text == "A&B <LTD> - <x>.pdf"
+
+
+def test_refresh_sent_marks_files_sent_after_preview(setup):
+    pv = _preview(setup)
+    runner = jobs.JobRunner(FakeSession())
+    runner.start(jobs.create_job(pv, _all_ids(pv)))
+    runner.wait(10)
+    assert not any(f.sent_at for r in pv.rows for f in r.files)
+    preview.refresh_sent(pv)
+    sent_rows = [r for r in pv.rows if r.mukellef and r.recipients]
+    assert all(r.status == "gonderildi" and all(f.sent_at for f in r.files) for r in sent_rows)

@@ -49,10 +49,10 @@ def resource_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
-DEFAULT_SUBJECT = "{firma} - Tahakkuk Belgeleri ({baslangic} - {bitis})"
+DEFAULT_SUBJECT = "{firma} - Tahakkuk Belgeleri"
 DEFAULT_BODY = (
     "Sayın {firma},\n\n"
-    "{baslangic} - {bitis} dönemine ait tahakkuk belgeleriniz ektedir:\n\n"
+    "Tahakkuk belgeleriniz ektedir:\n\n"
     "{dosya_listesi}\n\n"
     "İyi çalışmalar dileriz."
 )
@@ -74,6 +74,8 @@ class Settings:
     smtp_security: str = "starttls"
     subject_template: str = DEFAULT_SUBJECT
     body_template: str = DEFAULT_BODY
+    # True: body_template biçimlendirilmiş HTML (ayarlar sayfasındaki düzenleyiciden)
+    body_is_html: bool = False
     send_delay_sec: float = 2.0
     max_mail_mb: float = 20.0
 

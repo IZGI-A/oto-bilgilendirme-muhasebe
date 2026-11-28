@@ -1,6 +1,7 @@
 """Mail oluşturma ve SMTP gönderimi (Hotmail OAuth veya kullanıcı adı + şifre)."""
 from __future__ import annotations
 
+import html
 import logging
 import mimetypes
 import smtplib
@@ -12,7 +13,7 @@ from pathlib import Path
 import certifi
 import keyring
 
-from . import oauth
+from . import oauth, richtext
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -123,7 +124,13 @@ def render(template: str, **values: str) -> str:
 
 
 def build_message(
-    sender: str, sender_name: str, recipients: list[str], subject: str, body: str, attachments: list[str]
+    sender: str,
+    sender_name: str,
+    recipients: list[str],
+    subject: str,
+    body: str,
+    attachments: list[str],
+    html_body: str | None = None,
 ) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = formataddr((sender_name, sender)) if sender_name else sender
@@ -131,12 +138,33 @@ def build_message(
     msg["Subject"] = subject
     msg["Message-ID"] = make_msgid(domain=sender.split("@")[-1] if "@" in sender else None)
     msg.set_content(body)
+    if html_body is not None:
+        # Düz metin de eklenir: HTML göstermeyen mail programları onu kullanır
+        msg.add_alternative(
+            f'<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:14px">{html_body}</body></html>',
+            subtype="html",
+        )
     for path in attachments:
         ctype, _ = mimetypes.guess_type(path)
         maintype, subtype = (ctype or "application/octet-stream").split("/", 1)
         with open(path, "rb") as fh:
             msg.add_attachment(fh.read(), maintype=maintype, subtype=subtype, filename=Path(path).name)
     return msg
+
+
+def render_body(cfg: Settings, firma: str, file_names: list[str], **period: str) -> tuple[str, str | None]:
+    """Mail içeriği: (düz metin, HTML). Şablon düz metinse HTML None döner."""
+    if not cfg.body_is_html:
+        text = render(cfg.body_template, firma=firma, dosya_listesi="\n".join(f"- {n}" for n in file_names), **period)
+        return text, None
+    esc = {k: html.escape(v) for k, v in period.items()}
+    body = render(
+        richtext.sanitize(cfg.body_template),
+        firma=html.escape(firma),
+        dosya_listesi="<br>".join(f"- {html.escape(n)}" for n in file_names),
+        **esc,
+    )
+    return richtext.html_to_text(body), body
 
 
 class MailSession:

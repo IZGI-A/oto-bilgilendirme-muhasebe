@@ -73,10 +73,10 @@ Giriş bilgisi Windows'un şifreli deposunda saklanır ve otomatik yenilenir. Ho
 
 1. **Ayarlar → Zirvedata klasörü:** **Gözat…** ile `zirvenet\zirvedata` klasörünü seçin (ör. `Z:\zirvenet\zirvedata`). Kaydedince klasör kontrol edilir ve kaç kişi klasörü bulunduğu gösterilir.
    **Tahakkuk klasörleri:** her kişi klasöründe taranacak yollar. Varsayılan olarak iki yol gelir: `DOKÜMANLAR/TAHAKKUK` ve `DOKÜMANLAR/E_BİLDİRGE/TAHAKKUK`. Her satıra bir yol yazılır; eklenen her yol taranır.
-2. **Mail şablonu:** konu ve içerik metnini düzenleyin. `{firma}`, `{baslangic}`, `{bitis}`, `{dosya_listesi}` alanları otomatik doldurulur.
+2. **Mail şablonu:** konu ve içerik metnini düzenleyin. `{firma}` ve `{dosya_listesi}` alanları her mükellef için otomatik doldurulur.
 3. **Mükellefler → Excel'den içe aktar:** mükellef listesini yükleyin. Excel'in ilk satırında şu sütunlar olmalı:
 
-   | Firma Ünvanı | Vergi No | TC Kimlik No | SGK Sicil No | Mail Adresi |
+   | Firma Ünvanı | Vergi No | TC Kimlik No | Telefon | Mail Adresi |
    |---|---|---|---|---|
 
    - Birden fazla mail adresi `;` ile ayrılır.

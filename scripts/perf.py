@@ -35,10 +35,10 @@ def main() -> None:
 
     wb = Workbook()
     ws = wb.active
-    ws.append(["Firma Ünvanı", "Vergi No", "TC Kimlik No", "SGK Sicil No", "Mail Adresi"])
+    ws.append(["Firma Ünvanı", "Vergi No", "TC Kimlik No", "Telefon", "Mail Adresi"])
     for i in range(5000):
         unvan = names[i] if i < 1000 else f"DİĞER FİRMA {i}"
-        ws.append([unvan, f"{1000000000 + i}", None, f"SGK{i}", f"firma{i}@ornek.com"])
+        ws.append([unvan, f"{1000000000 + i}", None, f"0532{i:07d}", f"firma{i}@ornek.com"])
     buf = io.BytesIO()
     wb.save(buf)
 

@@ -235,15 +235,12 @@ class JobRunner:
         base_subject = mailer.render(cfg.subject_template, firma=kalem["firma_unvani"], **period)
         for n, group in enumerate(groups, start=1):
             subject = base_subject if len(groups) == 1 else f"{base_subject} ({n}/{len(groups)})"
-            body = mailer.render(
-                cfg.body_template,
-                firma=kalem["firma_unvani"],
-                dosya_listesi="\n".join(f"- {Path(p).name}" for p in group),
-                **period,
+            body, html_body = mailer.render_body(
+                cfg, kalem["firma_unvani"], [Path(p).name for p in group], **period
             )
             try:
                 msg = mailer.build_message(
-                    cfg.sender_email, cfg.sender_name, recipients, subject, body, group
+                    cfg.sender_email, cfg.sender_name, recipients, subject, body, group, html_body
                 )
             except OSError as exc:
                 raise SkipKalem(f"Dosya okunamadı: {exc}") from exc

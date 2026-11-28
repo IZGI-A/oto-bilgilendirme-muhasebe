@@ -1,13 +1,13 @@
 <p class="muted" style="margin-top:0">{{ total }} kayıt</p>
 <div class="table-wrap"><table>
-  <thead><tr><th>Firma Ünvanı</th><th>Vergi No</th><th>TC Kimlik No</th><th>SGK Sicil No</th><th>Mail</th><th></th></tr></thead>
+  <thead><tr><th>Firma Ünvanı</th><th>Vergi No</th><th>TC Kimlik No</th><th>Telefon</th><th>Mail</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr class="{{ 'muted-row' if not r.aktif }}">
       <td>{{ r.firma_unvani }}{% if not r.aktif %} <span class="badge b-warn">Pasif</span>{% endif %}</td>
       <td>{{ r.vergi_no or '' }}</td>
       <td>{{ r.tc_no or '' }}</td>
-      <td>{{ r.sgk_sicil_no or '' }}</td>
+      <td>{{ r.telefon or '' }}</td>
       <td>{{ r.mail or '' }}{% if not r.mail %}<span class="badge b-warn">Mail yok</span>{% endif %}</td>
       <td><a href="/mukellefler/{{ r.id }}">Düzenle</a></td>
     </tr>
