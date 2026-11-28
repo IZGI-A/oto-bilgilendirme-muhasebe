@@ -1,0 +1,45 @@
+<div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <button type="button" class="drawer-backdrop" aria-label="Paneli kapat" onclick="document.getElementById('drawer').innerHTML=''"></button>
+  <aside class="drawer-panel">
+    <form hx-post="/mukellefler/kaydet" hx-target="#drawer" hx-swap="innerHTML" class="drawer-form">
+      <div class="drawer-head">
+        <div>
+          <h2 id="drawer-title">{{ 'Mükellefi düzenle' if mid else 'Yeni mükellef' }}</h2>
+          <p class="muted">Firma ünvanı, Zirvedata'daki kişi klasörü adıyla eşleştirilir.</p>
+        </div>
+        <button type="button" class="secondary icon-btn" aria-label="Kapat" onclick="document.getElementById('drawer').innerHTML=''">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="drawer-body">
+        {% include "partials/mukellef_fields.html" %}
+        {% if mid %}
+        <div class="drawer-box">
+          <b>Son gönderimler</b>
+          {% for r, files in recent %}
+            <span>{{ r.tarih|trdate }} · {{ kanal_labels.get(r.kanal, r.kanal) }} · {{ files|length }} dosya ·
+              {{ {'gonderildi': 'Gönderildi', 'hata': 'Hata', 'bekliyor': 'Bekliyor'}.get(r.durum, r.durum) }}</span>
+          {% else %}
+            <span class="muted">Henüz gönderim yok.</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="drawer-foot">
+        {% if mid %}
+          {% if aktif %}
+          <button type="button" class="secondary danger-outline" hx-post="/mukellefler/{{ mid }}/aktif" hx-vals='{"aktif": "0"}'
+                  hx-confirm="Mükellef pasifleştirilsin mi? Pasif mükelleflere gönderim yapılmaz; geçmiş kayıtları korunur.">Pasifleştir</button>
+          {% else %}
+          <button type="button" class="secondary" hx-post="/mukellefler/{{ mid }}/aktif" hx-vals='{"aktif": "1"}'>Tekrar aktifleştir</button>
+          {% endif %}
+        {% endif %}
+        <span class="grow"></span>
+        <button type="button" class="secondary" onclick="document.getElementById('drawer').innerHTML=''">Vazgeç</button>
+        <button type="submit">Kaydet</button>
+      </div>
+    </form>
+  </aside>
+</div>
+<script>
+  (function () { const f = document.querySelector('#drawer #firma_unvani'); if (f) f.focus(); })();
+</script>

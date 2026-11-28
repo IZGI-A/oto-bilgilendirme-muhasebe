@@ -1,50 +1,25 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>{{ 'Mükellefi düzenle' if mid else 'Yeni mükellef' }}</h1>
+<div class="page-head">
+  <div>
+    <a href="/mukellefler" class="back-link">‹ Mükellefler</a>
+    <h1>{{ 'Mükellefi düzenle' if mid else 'Yeni mükellef' }}</h1>
+    <p>Firma ünvanı, Zirvedata'daki kişi klasörü adıyla eşleştirilir.</p>
+  </div>
+</div>
 <div class="card" style="max-width:720px">
-  {% if errors.genel %}<div class="alert err">{{ errors.genel }}</div>{% endif %}
   <form method="post" action="/mukellefler/kaydet">
-    {% if mid %}<input type="hidden" name="mid" value="{{ mid }}">{% endif %}
-    <div class="field">
-      <label for="firma_unvani">Firma ünvanı</label>
-      <input class="wide" type="text" id="firma_unvani" name="firma_unvani" value="{{ m.firma_unvani }}" required>
-      <small>Zirvedata altındaki kişi klasörü adıyla eşleştirilir.</small>
-      {% if errors.firma_unvani %}<div class="err-text">{{ errors.firma_unvani }}</div>{% endif %}
-    </div>
-    <div class="grid2">
-      <div class="field">
-        <label for="vergi_no">Vergi no</label>
-        <input class="wide" type="text" id="vergi_no" name="vergi_no" value="{{ m.vergi_no }}" inputmode="numeric" maxlength="10">
-        {% if errors.vergi_no %}<div class="err-text">{{ errors.vergi_no }}</div>{% endif %}
-      </div>
-      <div class="field">
-        <label for="tc_no">TC kimlik no</label>
-        <input class="wide" type="text" id="tc_no" name="tc_no" value="{{ m.tc_no }}" inputmode="numeric" maxlength="11">
-        {% if errors.tc_no %}<div class="err-text">{{ errors.tc_no }}</div>{% endif %}
-      </div>
-    </div>
-    <div class="field">
-      <label for="telefon">Telefon</label>
-      <input class="wide" type="tel" id="telefon" name="telefon" value="{{ m.telefon }}" placeholder="0532 123 45 67; 0212 123 45 67">
-      <small>Birden fazla numarayı ; ile ayırın.</small>
-      {% if errors.telefon %}<div class="err-text">{{ errors.telefon }}</div>{% endif %}
-    </div>
-    <div class="field">
-      <label for="mail">Mail adresi</label>
-      <input class="wide" type="text" id="mail" name="mail" value="{{ m.mail }}" placeholder="ornek@firma.com; muhasebe@firma.com">
-      <small>Birden fazla adresi ; ile ayırın.</small>
-      {% if errors.mail %}<div class="err-text">{{ errors.mail }}</div>{% endif %}
-    </div>
+    {% include "partials/mukellef_fields.html" %}
     <div class="row">
       <button type="submit">Kaydet</button>
       <a class="btn secondary" href="/mukellefler">Vazgeç</a>
     </div>
   </form>
   {% if mid %}
-  <form method="post" action="/mukellefler/{{ mid }}/aktif" style="margin-top:20px;border-top:1px solid var(--border);padding-top:16px">
+  <form method="post" action="/mukellefler/{{ mid }}/aktif" class="row" style="margin-top:20px;border-top:1px solid var(--border);padding-top:16px;align-items:center">
     {% if aktif %}
       <input type="hidden" name="aktif" value="0">
-      <button class="secondary" type="submit" onclick="return confirm('Mükellef pasifleştirilsin mi? Pasif mükelleflere mail gönderilmez.')">Pasifleştir</button>
+      <button class="secondary danger-outline" type="submit" onclick="return confirm('Mükellef pasifleştirilsin mi? Pasif mükelleflere gönderim yapılmaz.')">Pasifleştir</button>
       <small class="muted">Pasif mükellefler eşleştirmede ve gönderimde kullanılmaz; geçmiş kayıtları korunur.</small>
     {% else %}
       <input type="hidden" name="aktif" value="1">

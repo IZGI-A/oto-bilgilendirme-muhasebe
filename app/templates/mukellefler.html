@@ -1,20 +1,42 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Mükellefler</h1>
-<div class="card">
-  <div class="toolbar">
-    <form class="row" hx-get="/mukellefler" hx-target="#mukellef-table" hx-trigger="input changed delay:250ms from:#q, change from:#pasif, submit" hx-push-url="true">
-      <input type="search" id="q" name="q" value="{{ q }}" placeholder="Ünvan, vergi no, TC no veya mail ara" style="width:320px">
-      <label style="margin:0;font-weight:400"><input type="checkbox" id="pasif" name="pasif" value="true" {{ 'checked' if pasif }}> Pasifleri de göster</label>
-    </form>
-    <div class="row">
-      <a class="btn" href="/mukellefler/yeni">+ Yeni mükellef</a>
-      <a class="btn secondary" href="/ice-aktar">Excel'den içe aktar</a>
-      <a class="btn secondary" href="/mukellefler-disa-aktar">Excel'e dışa aktar</a>
-    </div>
+<div class="page-head">
+  <div>
+    <h1>Mükellefler</h1>
+    <p>{{ counts.tumu }} aktif mükellef · tahakkuklar firma ünvanına göre klasörlerle eşleştirilir.</p>
   </div>
-  <div id="mukellef-table">
+  <div class="page-actions">
+    <a class="btn secondary" href="/ice-aktar">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Excel'den içe aktar</a>
+    <a class="btn secondary" href="/mukellefler-disa-aktar">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9M7 14l5-5 5 5M4 4h16"/></svg>Excel'e aktar</a>
+    <a class="btn" href="/mukellefler/yeni" hx-get="/mukellefler/yeni/panel" hx-target="#drawer" hx-swap="innerHTML">+ Yeni mükellef</a>
+  </div>
+</div>
+
+<div class="panel">
+  <form class="panel-bar" id="mukellef-filter" hx-get="/mukellefler" hx-target="#mukellef-list" hx-swap="innerHTML"
+        hx-trigger="input changed delay:250ms from:#q, change from:input[name=filtre], submit" hx-push-url="true">
+    <div class="search">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="q" name="q" value="{{ q }}" aria-label="Mükellef ara" placeholder="Ünvan, vergi no, TC no, telefon veya mail ara">
+    </div>
+    <div class="pills" role="radiogroup" aria-label="Süz">
+      {% for key, label in [('tumu', 'Tümü'), ('mail_yok', 'Mail yok'), ('tel_yok', 'Telefon yok'), ('pasif', 'Pasif')] %}
+      <label class="pill radio-pill"><input type="radio" name="filtre" value="{{ key }}" {{ 'checked' if filtre == key }}>{{ label }} <span class="n">· {{ counts[key] }}</span></label>
+      {% endfor %}
+    </div>
+  </form>
+  <div id="mukellef-list">
     {% include "partials/mukellef_table.html" %}
   </div>
 </div>
+<div id="drawer"></div>
+
+<script>
+  // Esc ile düzenleme paneli kapanır
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.querySelector('#drawer .drawer')) document.getElementById('drawer').innerHTML = '';
+  });
+</script>
 {% endblock %}

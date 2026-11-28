@@ -123,7 +123,7 @@ Erişim anahtarı ayar dosyasına yazılmaz, bilgisayarın şifreli kasasında s
 ## 4. Günlük kullanım
 
 1. **Gönderim** sayfasında tarih aralığını seçip **Tara**'ya tıklayın.
-   WhatsApp açıksa tabloda her mükellef için **Mail** ve **WhatsApp** kutuları bulunur, biri ya da ikisi birden işaretlenebilir. Tablo başlığındaki **Tümü: Mail · WhatsApp · İkisi** ile hepsi bir kerede değiştirilebilir.
+   WhatsApp açıksa tabloda her mükellef için **Mail** ve **WhatsApp** kutuları bulunur, biri ya da ikisi birden işaretlenebilir. Tablonun üstündeki **Kanal: Son kullanılan · Mail · WhatsApp · İkisi** düğmeleriyle hepsi bir kerede değiştirilebilir. Özet kartlarına veya sekmelere tıklayarak liste duruma göre süzülebilir, arama kutusuyla mükellef aranabilir.
    - Varsayılan olarak mükellefe en son hangi kanaldan gönderildiyse o seçili gelir. Hiç gönderim yapılmamışsa mail adresi varsa Mail, yoksa WhatsApp seçili gelir.
    - "Daha önce gönderildi" bilgisi her kanal için ayrı tutulur. Mail ile gitmiş bir dosya, iki kanal birden seçildiğinde sadece WhatsApp'tan gider.
 2. Önizleme tablosunu kontrol edin:

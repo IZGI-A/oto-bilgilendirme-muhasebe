@@ -1,65 +1,74 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Eşleşmeyen klasörler</h1>
-{% if error %}<div class="alert err">{{ error }}</div>{% endif %}
-<div class="card">
-  <p class="muted" style="margin-top:0">
-    Zirvedata altındaki {{ total }} kişi klasöründen {{ items|length }} tanesi bir mükellefle eşleşmedi.
-    Önerilerden birini seçin veya listeden mükellef seçip bağlayın. Bağlantı kaydedilir, sonraki taramalarda otomatik kullanılır.
-  </p>
-  <div class="table-wrap"><table>
-    <thead><tr><th>Klasör adı</th><th>Öneriler</th><th>Elle bağla</th></tr></thead>
-    <tbody>
-    {% for name, how, suggestions in items %}
-      <tr>
-        <td><b>{{ name }}</b>{% if how != 'eşleşmedi' %}<br><small class="muted">{{ how }}</small>{% endif %}</td>
-        <td>
-          {% for cand, score in suggestions %}
-          <form method="post" action="/eslesme" style="display:inline-block;margin:0 6px 6px 0">
-            <input type="hidden" name="klasor" value="{{ name }}">
-            <input type="hidden" name="mukellef_id" value="{{ cand.id }}">
-            <button type="submit" class="secondary" title="Benzerlik %{{ score }}">{{ cand.firma_unvani }} <span class="muted">%{{ score }}</span></button>
-          </form>
-          {% else %}<span class="muted">Öneri yok</span>{% endfor %}
-        </td>
-        <td>
-          <form method="post" action="/eslesme" class="row" style="flex-wrap:nowrap">
-            <input type="hidden" name="klasor" value="{{ name }}">
-            <select name="mukellef_id" required style="max-width:260px">
-              <option value="">Mükellef seçin…</option>
-              {% for m in all_mukellef %}<option value="{{ m.id }}">{{ m.firma_unvani }}</option>{% endfor %}
-            </select>
-            <button type="submit">Bağla</button>
-          </form>
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="3" class="muted">Tüm klasörler eşleşiyor. 🎉</td></tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
+{% set folder_ico = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>' %}
+<div class="page-head">
+  <div>
+    <h1>Eşleşmeyen klasörler</h1>
+    <p>{% if error %}Zirvedata klasörü okunamadı.{% else %}Zirvedata'daki {{ total }} kişi klasöründen <b>{{ items|length }} tanesi</b> bir mükellefle eşleşmedi.
+      Bağladığınız eşleşme kaydedilir, sonraki taramalarda otomatik kullanılır.{% endif %}</p>
+  </div>
 </div>
+{% if error %}<div class="alert err alert-row"><span>{{ error }}</span><a class="btn secondary" href="/ayarlar#klasor">Ayarlara git</a></div>{% endif %}
+
+{% for name, how, suggestions in items %}
+<section class="card match-card" aria-label="{{ name }}">
+  <div class="match-head">
+    <span class="match-ico" aria-hidden="true">{{ folder_ico|safe }}</span>
+    <div>
+      <b class="match-name">{{ name }}</b>
+      <div class="muted small">{% if suggestions %}Benzer mükellef bulundu{% else %}Benzer mükellef bulunamadı{% endif %}{% if how != 'eşleşmedi' %} · {{ how }}{% endif %}</div>
+    </div>
+  </div>
+  {% if suggestions %}
+  <div class="sug-label">Önerilen mükellefler</div>
+  <div class="sug-list">
+    {% for cand, score in suggestions %}
+    <form method="post" action="/eslesme">
+      <input type="hidden" name="klasor" value="{{ name }}">
+      <input type="hidden" name="mukellef_id" value="{{ cand.id }}">
+      <button type="submit" class="sug{{ ' best' if loop.first }}" title="{{ cand.firma_unvani }} ile bağla">
+        <span class="sug-top"><b>{{ cand.firma_unvani }}</b><span class="{{ 'c-ok' if score >= 80 else 'c-warn' }}">%{{ score }}</span></span>
+        <span class="sug-bar"><span style="width: {{ score }}%" class="{{ 'ok' if score >= 80 else 'warn' }}"></span></span>
+        <span class="sug-act">Bağla →</span>
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="/eslesme" class="match-manual">
+    <input type="hidden" name="klasor" value="{{ name }}">
+    <label for="m-{{ loop.index }}" class="muted">{{ 'Listede yok mu?' if suggestions else 'Mükellef seçin' }}</label>
+    <select id="m-{{ loop.index }}" name="mukellef_id" required>
+      <option value="">Mükellef seçin…</option>
+      {% for m in all_mukellef %}<option value="{{ m.id }}">{{ m.firma_unvani }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="secondary">Bağla</button>
+    <a class="new-link" href="/mukellefler/yeni?firma={{ name|replace('_', ' ')|urlencode }}">+ Bu ünvanla yeni mükellef ekle</a>
+  </form>
+</section>
+{% else %}
+  {% if not error %}
+  <div class="panel empty-state">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:36px;height:36px;stroke:var(--ok)"><path d="m5 12 5 5 9-10"/></svg>
+    <p style="margin:6px 0 0"><b>Tüm klasörler eşleşiyor.</b></p>
+  </div>
+  {% endif %}
+{% endfor %}
 
 {% if manual %}
-<div class="card">
-  <h2>Elle yapılmış eşleşmeler</h2>
-  <div class="table-wrap"><table>
-    <thead><tr><th>Klasör</th><th>Mükellef</th><th></th></tr></thead>
-    <tbody>
-    {% for r in manual %}
-      <tr>
-        <td>{{ r.klasor_adi }}</td>
-        <td>{{ r.firma_unvani }}</td>
-        <td>
-          <form method="post" action="/eslesme/sil">
-            <input type="hidden" name="klasor_norm" value="{{ r.klasor_adi_norm }}">
-            <button type="submit" class="secondary">Kaldır</button>
-          </form>
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
-</div>
+<details class="card manual-list" {{ 'open' if not items }}>
+  <summary><b>Elle yapılmış eşleşmeler</b> <span class="muted">· {{ manual|length }}</span></summary>
+  {% for r in manual %}
+  <div class="manual-row">
+    <code>{{ r.klasor_adi }}</code>
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    <b>{{ r.firma_unvani }}</b>
+    <form method="post" action="/eslesme/sil">
+      <input type="hidden" name="klasor_norm" value="{{ r.klasor_adi_norm }}">
+      <button type="submit" class="secondary" aria-label="{{ r.klasor_adi }} eşleşmesini kaldır">Kaldır</button>
+    </form>
+  </div>
+  {% endfor %}
+</details>
 {% endif %}
 {% endblock %}

@@ -1,4 +1,5 @@
-<div class="alert ok">
-  İçe aktarma tamamlandı: {{ added }} yeni kayıt eklendi, {{ updated }} kayıt güncellendi{% if skipped %}, {{ skipped }} hatalı satır atlandı{% endif %}.
-  <a href="/mukellefler">Mükellef listesine git</a>
+<div class="alert ok alert-row">
+  <span><b>İçe aktarma tamamlandı:</b> {{ added }} yeni kayıt eklendi, {{ updated }} kayıt güncellendi{% if skipped %}, {{ skipped }} hatalı satır atlandı{% endif %}.</span>
+  <a class="btn secondary" href="/mukellefler">Mükellef listesine git</a>
 </div>
+<script>window.setImportStep && window.setImportStep(4);</script>

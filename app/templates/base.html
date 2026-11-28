@@ -8,16 +8,33 @@
   <script src="{{ static('htmx.min.js') }}"></script>
 </head>
 <body>
+  {% set hi = header_info() %}
   <header>
-    <span class="brand">Tahakkuk Mail</span>
-    <nav>
-      <a href="/" class="{{ 'active' if active == 'gonderim' }}">Gönderim</a>
-      <a href="/mukellefler" class="{{ 'active' if active == 'mukellefler' }}">Mükellefler</a>
-      <a href="/eslesmeyenler" class="{{ 'active' if active == 'eslesmeyenler' }}">Eşleşmeyen Klasörler</a>
-      <a href="/gecmis" class="{{ 'active' if active == 'gecmis' }}">Geçmiş</a>
-      <a href="/ayarlar" class="{{ 'active' if active == 'ayarlar' }}">Ayarlar</a>
-    </nav>
-    <span class="version">v{{ version }}</span>
+    <div class="header-in">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/></svg></span>
+        Tahakkuk Mail
+      </a>
+      <nav aria-label="Ana menü">
+        <a href="/" {% if active == 'gonderim' %}class="active" aria-current="page"{% endif %}>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>Gönderim</a>
+        <a href="/mukellefler" {% if active == 'mukellefler' %}class="active" aria-current="page"{% endif %}>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg>Mükellefler</a>
+        <a href="/eslesmeyenler" title="Eşleşmeyen klasörler" {% if active == 'eslesmeyenler' %}class="active" aria-current="page"{% endif %}>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v3M12 16.5v.01"/></svg>Eşleşmeyenler
+          {% if hi.unmatched %}<span class="nav-count" aria-label="{{ hi.unmatched }} eşleşmeyen klasör">{{ hi.unmatched }}</span>{% endif %}</a>
+        <a href="/gecmis" {% if active == 'gecmis' %}class="active" aria-current="page"{% endif %}>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Geçmiş</a>
+        <a href="/ayarlar" {% if active == 'ayarlar' %}class="active" aria-current="page"{% endif %}>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Ayarlar</a>
+      </nav>
+      <div class="header-side">
+        <a class="account {{ 'ok' if hi.mail_ok else 'warn' }}" href="/ayarlar#mail"
+           title="{{ 'Mail hesabı hazır' if hi.mail_ok else 'Mail hesabı ayarları eksik' }}">
+          <span class="account-dot" aria-hidden="true"></span>{{ hi.email if hi.email else 'Mail hesabı ayarlanmadı' }}</a>
+        <span class="version">v{{ version }}</span>
+      </div>
+    </div>
   </header>
   <main>
     {% block content %}{% endblock %}

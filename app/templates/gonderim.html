@@ -1,10 +1,22 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Tahakkuk Gönderimi</h1>
+{% set check = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>' %}
+<div class="page-head">
+  <div>
+    <h1>Tahakkuk gönderimi</h1>
+    <p>Dönemi seçin, listeyi kontrol edin, gönderin.</p>
+  </div>
+  <ol class="steps" aria-label="Adımlar">
+    <li class="{{ 'done' if pv or current_job else 'current' }}">{% if pv or current_job %}{{ check|safe }}{% endif %}1 Dönem</li>
+    <li class="{{ 'done' if current_job else ('current' if pv else '') }}">{% if current_job %}{{ check|safe }}{% endif %}2 Kontrol</li>
+    <li class="{{ 'current' if current_job else '' }}">3 Gönder</li>
+  </ol>
+</div>
 
 {% if not cfg.zirvedata_path or not (cfg.sender_email or cfg.whatsapp_enabled) %}
-<div class="alert warn">
-  Başlamadan önce <a href="/ayarlar">Ayarlar</a> sayfasından Zirvedata klasörünü ve mail hesabını (veya WhatsApp'ı) ayarlayın.
+<div class="alert warn alert-row">
+  <span>Başlamadan önce Zirvedata klasörünü ve mail hesabını (veya WhatsApp'ı) ayarlayın.</span>
+  <a class="btn secondary" href="/ayarlar{{ '#klasor' if not cfg.zirvedata_path else '#mail' }}">Ayarlara git</a>
 </div>
 {% endif %}
 
@@ -13,33 +25,73 @@
     <div hx-get="/is/{{ current_job }}" hx-trigger="load" hx-swap="outerHTML"></div>
   {% else %}
     {% for job in unfinished %}
-    <div class="alert warn">
-      {{ job.baslangic|trdate }} - {{ job.bitis|trdate }} dönemi için yarım kalan bir gönderim var
-      ({{ job.bekliyor }} mükellef bekliyor{% if job.mesaj %}: {{ job.mesaj }}{% endif %}).
+    <div class="alert warn alert-row">
+      <span>{{ job.baslangic|trdate }} – {{ job.bitis|trdate }} dönemi için yarım kalan bir gönderim var
+      ({{ job.bekliyor }} mükellef bekliyor{% if job.mesaj %}: {{ job.mesaj }}{% endif %}).</span>
       <button class="secondary" hx-post="/is/{{ job.id }}/devam" hx-target="#job">Devam et</button>
     </div>
     {% endfor %}
   {% endif %}
 </div>
 
-<div class="card">
-  <form hx-post="/tara" hx-target="#preview" hx-indicator="#scan-ind" class="row">
-    <div>
-      <label for="baslangic">Başlangıç tarihi</label>
-      <input type="date" id="baslangic" name="baslangic" value="{{ start }}" required>
+<div class="card scan-card">
+  <form hx-post="/tara" hx-target="#preview" hx-indicator="#scan-ind" class="scan-form" id="scan-form">
+    <div class="field" style="margin:0">
+      <span class="label">Dönem</span>
+      <div class="pills" role="group" aria-label="Hızlı dönem seçimi">
+        <button type="button" class="pill" data-period="buay">Bu ay</button>
+        <button type="button" class="pill" data-period="gecen">Geçen ay</button>
+        <button type="button" class="pill" data-period="yedi">Son 7 gün</button>
+        <button type="button" class="pill" data-period="ozel">Özel</button>
+      </div>
     </div>
-    <div>
-      <label for="bitis">Bitiş tarihi</label>
-      <input type="date" id="bitis" name="bitis" value="{{ end }}" required>
+    <div class="row" style="gap:10px">
+      <div><label for="baslangic" class="sub-label">Başlangıç</label><input type="date" id="baslangic" name="baslangic" value="{{ start }}" required></div>
+      <div><label for="bitis" class="sub-label">Bitiş</label><input type="date" id="bitis" name="bitis" value="{{ end }}" required></div>
     </div>
-    <div>
-      <button type="submit">Tara</button>
+    <div class="scan-go">
       <span id="scan-ind" class="htmx-indicator muted">Klasörler taranıyor…</span>
+      <button type="submit">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Klasörleri tara</button>
     </div>
   </form>
-  <p class="muted" style="margin:10px 0 0">Değiştirilme tarihi bu aralıkta olan tahakkuk dosyaları listelenir. Gönderim yapılmadan önce onayınız istenir.
-  {% if cfg.whatsapp_enabled %}Taramadan sonra her mükellef için Mail, WhatsApp veya ikisini birden seçebilirsiniz.{% endif %}</p>
+  <p class="muted" style="margin:10px 0 0;font-size:13px">Değiştirilme tarihi bu aralıkta olan tahakkuk dosyaları listelenir. Gönderimden önce onayınız istenir.
+    {% if cfg.whatsapp_enabled %}Taramadan sonra her mükellef için Mail, WhatsApp veya ikisini birden seçebilirsiniz.{% endif %}
+    {% if pv %}Son tarama: {{ pv.folder_count }} klasör, {{ '%.1f'|format(pv.seconds) }} sn.{% endif %}</p>
 </div>
 
 <div id="preview">{% if pv %}{% include "partials/preview.html" %}{% endif %}</div>
+
+<script>
+  // Hızlı dönem seçimi: tarih alanlarını doldurur; elle değiştirilen tarihte "Özel" seçilir
+  (function () {
+    const start = document.getElementById('baslangic'), end = document.getElementById('bitis');
+    const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    function range(p) {
+      const t = new Date(); t.setHours(0, 0, 0, 0);
+      if (p === 'buay') return [new Date(t.getFullYear(), t.getMonth(), 1), t];
+      if (p === 'gecen') return [new Date(t.getFullYear(), t.getMonth() - 1, 1), new Date(t.getFullYear(), t.getMonth(), 0)];
+      if (p === 'yedi') { const s = new Date(t); s.setDate(s.getDate() - 7); return [s, t]; }
+      return null;
+    }
+    const pills = [...document.querySelectorAll('[data-period]')];
+    function mark() {
+      const cur = pills.map(p => p.dataset.period).find(p => {
+        const r = range(p);
+        return r && iso(r[0]) === start.value && iso(r[1]) === end.value;
+      }) || 'ozel';
+      pills.forEach(p => p.setAttribute('aria-pressed', p.dataset.period === cur));
+    }
+    pills.forEach(p => p.addEventListener('click', () => {
+      const r = range(p.dataset.period);
+      if (r) { start.value = iso(r[0]); end.value = iso(r[1]); }
+      else start.focus();
+      mark();
+      if (!r) pills.forEach(x => x.setAttribute('aria-pressed', x === p));
+    }));
+    start.addEventListener('change', mark);
+    end.addEventListener('change', mark);
+    mark();
+  })();
+</script>
 {% endblock %}

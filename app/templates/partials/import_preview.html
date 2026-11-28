@@ -1,40 +1,50 @@
-{% set labels = {'yeni': ('b-ok', 'Yeni'), 'guncelle': ('b-info', 'Güncellenecek'), 'ayni': ('', 'Değişiklik yok'), 'hatali': ('b-err', 'Hatalı')} %}
-<div class="card">
-  <h2>İçe aktarma önizlemesi</h2>
-  <div class="stats">
-    <div class="stat"><b>{{ pv.count('yeni') }}</b>Yeni</div>
-    <div class="stat"><b>{{ pv.count('guncelle') }}</b>Güncellenecek</div>
-    <div class="stat"><b>{{ pv.count('ayni') }}</b>Değişiklik yok</div>
-    <div class="stat"><b style="color:var(--err)">{{ pv.count('hatali') }}</b>Hatalı (atlanacak)</div>
-  </div>
-  {% if pv.count('yeni') or pv.count('guncelle') %}
-  <form hx-post="/ice-aktar/onayla" hx-target="#import-result" style="margin-bottom:16px">
-    <input type="hidden" name="token" value="{{ token }}">
-    <button type="submit">Onayla ve kaydet</button>
-  </form>
-  {% else %}
-  <p class="muted">Kaydedilecek değişiklik yok.</p>
-  {% endif %}
-  <div class="table-wrap"><table>
-    <thead><tr><th>Satır</th><th>Durum</th><th>Firma Ünvanı</th><th>Vergi No</th><th>TC No</th><th>Mail</th><th>Açıklama</th></tr></thead>
+{% set labels = {'yeni': ('ok', 'Yeni'), 'guncelle': ('info', 'Güncellenecek'), 'ayni': ('', 'Değişiklik yok'), 'hatali': ('err', 'Hatalı')} %}
+{% set kaydedilecek = pv.count('yeni') + pv.count('guncelle') %}
+<div class="tiles">
+  <div class="tile-btn"><b class="c-ok">{{ pv.count('yeni') }}</b><span>Yeni eklenecek</span></div>
+  <div class="tile-btn"><b class="c-info">{{ pv.count('guncelle') }}</b><span>Güncellenecek</span></div>
+  <div class="tile-btn"><b class="muted">{{ pv.count('ayni') }}</b><span>Değişiklik yok</span></div>
+  <div class="tile-btn"><b class="c-err">{{ pv.count('hatali') }}</b><span>Hatalı, atlanacak</span></div>
+</div>
+<div class="panel">
+  <div class="panel-bar"><b>Değişiklikler</b></div>
+  <div class="table-wrap"><table class="data-table import-table">
+    <thead><tr><th>Satır</th><th>Firma</th><th>Ne olacak</th><th>Ayrıntı</th></tr></thead>
     <tbody>
-    {% for r in pv.rows|sort(attribute='durum', reverse=False) if r.durum != 'ayni' %}
-      <tr>
-        <td>{{ r.satir }}</td>
-        <td><span class="badge {{ labels[r.durum][0] }}">{{ labels[r.durum][1] }}</span></td>
-        <td>{{ r.data.firma_unvani }}</td>
-        <td>{{ r.data.vergi_no }}</td>
-        <td>{{ r.data.tc_no }}</td>
-        <td>{{ r.data.mail }}</td>
+    {% for durum in ['hatali', 'guncelle', 'yeni'] %}
+      {% for r in pv.rows if r.durum == durum %}
+      <tr class="{{ 'row-err' if durum == 'hatali' }}">
+        <td class="muted">{{ r.satir }}</td>
+        <td><b>{{ r.data.firma_unvani or '–' }}</b></td>
+        <td><span class="dot-badge {{ labels[durum][0] }}">{{ labels[durum][1] }}</span></td>
         <td>
           {% if r.hatalar %}<span class="err-text">{{ r.hatalar|join('; ') }}</span>
-          {% elif r.degisenler %}Değişen: {{ r.degisenler|join(', ') }}{% endif %}
-          {% if r.yeniden_aktif %} (tekrar aktifleştirilecek){% endif %}
+          {% elif durum == 'guncelle' %}
+            {% for label, (eski, yeni) in r.eski_yeni.items() %}
+              <div>{{ label }}: <s class="muted">{{ eski or '—' }}</s> → {{ yeni or '—' }}</div>
+            {% endfor %}
+            {% if r.yeniden_aktif %}<div>Tekrar aktifleştirilecek</div>{% endif %}
+          {% else %}
+            <span class="muted">{{ [r.data.vergi_no or r.data.tc_no, r.data.mail, r.data.telefon]|select|join(' · ') }}</span>
+          {% endif %}
         </td>
       </tr>
-    {% else %}
-      <tr><td colspan="7" class="muted">Tüm satırlar mevcut kayıtlarla aynı.</td></tr>
+      {% endfor %}
     {% endfor %}
+    {% if not (pv.count('yeni') or pv.count('guncelle') or pv.count('hatali')) %}
+      <tr><td colspan="4" class="empty-state">Tüm satırlar mevcut kayıtlarla aynı.</td></tr>
+    {% endif %}
     </tbody>
   </table></div>
 </div>
+<div class="bottom-bar">
+  <span class="grow">{% if kaydedilecek %}<b>{{ kaydedilecek }} kayıt</b> kaydedilecek{% if pv.count('hatali') %}, {{ pv.count('hatali') }} hatalı satır atlanacak{% endif %}.{% else %}Kaydedilecek değişiklik yok.{% endif %}</span>
+  <a class="btn secondary" href="/mukellefler">Vazgeç</a>
+  {% if kaydedilecek %}
+  <form hx-post="/ice-aktar/onayla" hx-target="#import-result" style="margin:0">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button type="submit">Onayla ve kaydet</button>
+  </form>
+  {% endif %}
+</div>
+<script>window.setImportStep && window.setImportStep(2);</script>

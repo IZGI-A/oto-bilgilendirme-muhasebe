@@ -1,25 +1,41 @@
-<p class="muted" style="margin-top:0">{{ total }} kayıt</p>
-<div class="table-wrap"><table>
-  <thead><tr><th>Firma Ünvanı</th><th>Vergi No</th><th>TC Kimlik No</th><th>Telefon</th><th>Mail</th><th></th></tr></thead>
+{% set avatar = ['a1', 'a2', 'a3', 'a4'] %}
+<div class="table-wrap">
+<table class="data-table mukellef-table">
+  <thead><tr><th>Firma</th><th>Vergi / TC no</th><th>İletişim</th><th>Son gönderim</th><th><span class="sr-only">İşlem</span></th></tr></thead>
   <tbody>
   {% for r in rows %}
+    {% set s = son.get(r.id) %}
     <tr class="{{ 'muted-row' if not r.aktif }}">
-      <td>{{ r.firma_unvani }}{% if not r.aktif %} <span class="badge b-warn">Pasif</span>{% endif %}</td>
-      <td>{{ r.vergi_no or '' }}</td>
-      <td>{{ r.tc_no or '' }}</td>
-      <td>{{ r.telefon or '' }}</td>
-      <td>{{ r.mail or '' }}{% if not r.mail %}<span class="badge b-warn">Mail yok</span>{% endif %}</td>
-      <td><a href="/mukellefler/{{ r.id }}">Düzenle</a></td>
+      <td>
+        <div class="firm-cell">
+          <span class="avatar-sm {{ avatar[loop.index0 % 4] }}" aria-hidden="true">{{ r.firma_unvani.split()[:2]|map('first')|join }}</span>
+          <div><b>{{ r.firma_unvani }}</b>{% if not r.aktif %} <span class="badge b-warn">Pasif</span>{% endif %}</div>
+        </div>
+      </td>
+      <td class="num">{{ r.vergi_no or r.tc_no or '' }}<div class="muted small">{{ 'Vergi no' if r.vergi_no else ('TC kimlik no' if r.tc_no else '') }}</div></td>
+      <td class="contact">
+        <div class="{{ '' if r.mail else 'c-warn' }}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>{{ r.mail or 'Mail yok' }}</div>
+        <div class="{{ '' if r.telefon else 'c-warn' }}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>{{ r.telefon or 'Telefon yok' }}</div>
+      </td>
+      <td>{% if s %}{{ s.tarih|trdate }}<div class="muted small">{% for k in s.kanallar %}{{ kanal_labels.get(k, k) }}{{ ' + ' if not loop.last }}{% endfor %}</div>
+          {% else %}<span class="muted">Hiç gönderilmedi</span>{% endif %}</td>
+      <td class="actions"><a href="/mukellefler/{{ r.id }}" hx-get="/mukellefler/{{ r.id }}/panel" hx-target="#drawer" hx-swap="innerHTML">Düzenle</a></td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="muted">Kayıt bulunamadı.</td></tr>
+    <tr><td colspan="5" class="empty-state">Kayıt bulunamadı.</td></tr>
   {% endfor %}
   </tbody>
-</table></div>
-{% if pages > 1 %}
-<div class="pager">
-  {% if sayfa > 1 %}<a class="btn secondary" hx-get="/mukellefler?q={{ q|urlencode }}&sayfa={{ sayfa - 1 }}{{ '&pasif=true' if pasif }}" hx-target="#mukellef-table">‹ Önceki</a>{% endif %}
-  <span class="muted">Sayfa {{ sayfa }} / {{ pages }}</span>
-  {% if sayfa < pages %}<a class="btn secondary" hx-get="/mukellefler?q={{ q|urlencode }}&sayfa={{ sayfa + 1 }}{{ '&pasif=true' if pasif }}" hx-target="#mukellef-table">Sonraki ›</a>{% endif %}
+</table>
 </div>
-{% endif %}
+{% set first = (sayfa - 1) * per_page + 1 %}
+<div class="pager">
+  <span>{% if total %}{{ first }}–{{ [sayfa * per_page, total]|min }} / {{ total }} kayıt{% else %}0 kayıt{% endif %}</span>
+  {% if pages > 1 %}
+  <div class="row" style="gap:6px">
+    {% set base = '/mukellefler?q=' ~ (q|urlencode) ~ '&filtre=' ~ filtre %}
+    {% if sayfa > 1 %}<a class="btn secondary" href="{{ base }}&sayfa={{ sayfa - 1 }}" hx-get="{{ base }}&sayfa={{ sayfa - 1 }}" hx-target="#mukellef-list" hx-push-url="true">‹ Önceki</a>{% endif %}
+    <span>Sayfa {{ sayfa }} / {{ pages }}</span>
+    {% if sayfa < pages %}<a class="btn secondary" href="{{ base }}&sayfa={{ sayfa + 1 }}" hx-get="{{ base }}&sayfa={{ sayfa + 1 }}" hx-target="#mukellef-list" hx-push-url="true">Sonraki ›</a>{% endif %}
+  </div>
+  {% endif %}
+</div>

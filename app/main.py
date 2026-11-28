@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 from contextlib import asynccontextmanager
@@ -114,8 +115,52 @@ def _static(name: str) -> str:
 
 KANAL_LABELS = {"mail": "Mail", "whatsapp": "WhatsApp"}
 
+# Üst menüdeki mail hesabı durumu ve eşleşmeyen klasör sayısı. Klasör taraması ağ diskinde
+# yavaş olabileceği için sonuç bir süre saklanır; eşleşme, mükellef veya ayar değişince yenilenir.
+HEADER_TTL = 300
+_header_cache: dict = {"key": None, "at": 0.0, "data": None}
+_header_lock = threading.Lock()
+
+
+def _compute_header_info() -> dict:
+    cfg = settings.load()
+    if cfg.mail_mode == "hotmail":
+        mail_ok = bool(cfg.sender_email and cfg.azure_client_id) and oauth.is_connected(cfg.azure_client_id, cfg.sender_email)
+    else:
+        mail_ok = bool(cfg.sender_email) and mailer.has_smtp_password(cfg)
+    unmatched = 0
+    if cfg.zirvedata_path:
+        try:
+            folders = scanner.list_person_folders(cfg.zirvedata_path)
+            matcher = Matcher(mukellef_repo.for_matching(), mukellef_repo.manual_matches())
+            unmatched = sum(1 for e in folders if matcher.match(e.name)[0] is None)
+        except scanner.ScanError:
+            unmatched = 0
+    return {"email": cfg.sender_email, "mail_ok": mail_ok, "unmatched": unmatched}
+
+
+def header_info() -> dict:
+    key = str(settings.data_dir())
+    with _header_lock:
+        if _header_cache["key"] == key and time.monotonic() - _header_cache["at"] < HEADER_TTL:
+            return _header_cache["data"]
+    try:
+        data = _compute_header_info()
+    except Exception:
+        log.exception("Üst menü bilgisi alınamadı")
+        data = {"email": "", "mail_ok": False, "unmatched": 0}
+    with _header_lock:
+        _header_cache.update(key=key, at=time.monotonic(), data=data)
+    return data
+
+
+def invalidate_header() -> None:
+    with _header_lock:
+        _header_cache["at"] = 0.0
+
+
 templates.env.filters.update(filesize=_filesize, ts=_ts, trdate=_trdate, phone=whatsapp.display_phone)
-templates.env.globals.update(kanal_labels=KANAL_LABELS)
+templates.env.globals.update(kanal_labels=KANAL_LABELS, header_info=header_info)
 templates.env.globals.update(version=__version__, static=_static)
 
 # Excel içe aktarma önizlemeleri (onaylanana kadar bellekte)
@@ -251,18 +296,69 @@ def is_durdur(request: Request, job_id: int):
 # --- Mükellefler ---
 
 
+def _is_htmx(request: Request) -> bool:
+    return request.headers.get("HX-Request") == "true"
+
+
+def _hx_redirect(url: str) -> Response:
+    """htmx isteğine tam sayfa yönlendirme (düzenleme paneli kapanır, liste yenilenir)."""
+    return Response(status_code=204, headers={"HX-Redirect": url})
+
+
 @app.get("/mukellefler", response_class=HTMLResponse)
-def mukellefler(request: Request, q: str = "", sayfa: int = 1, pasif: bool = False):
-    rows, total = mukellef_repo.search(q, sayfa, include_passive=pasif)
-    ctx = dict(rows=rows, total=total, q=q, sayfa=sayfa, pasif=pasif, pages=max(1, -(-total // 50)))
-    if request.headers.get("HX-Request") and request.headers.get("HX-Target") == "mukellef-table":
+def mukellefler(request: Request, q: str = "", sayfa: int = 1, filtre: str = "tumu", pasif: bool = False):
+    if pasif and filtre == "tumu":  # eski adresler (?pasif=true)
+        filtre = "pasif"
+    if filtre not in mukellef_repo.FILTERS:
+        filtre = "tumu"
+    rows, total = mukellef_repo.search(q, sayfa, filtre=filtre)
+    ctx = dict(
+        rows=rows,
+        total=total,
+        q=q,
+        sayfa=sayfa,
+        filtre=filtre,
+        per_page=50,
+        pages=max(1, -(-total // 50)),
+        son=mukellef_repo.last_sends([r["id"] for r in rows]),
+        counts=mukellef_repo.filter_counts(),
+    )
+    if _is_htmx(request) and request.headers.get("HX-Target") == "mukellef-list":
         return render(request, "partials/mukellef_table.html", **ctx)
     return render(request, "mukellefler.html", active="mukellefler", **ctx)
 
 
+def _panel(request: Request, m: MukellefInput, mid: int | None, errors: dict, aktif: int = 1) -> HTMLResponse:
+    return render(
+        request,
+        "partials/mukellef_panel.html",
+        m=m,
+        mid=mid,
+        errors=errors,
+        aktif=aktif,
+        recent=[(r, json.loads(r["dosyalar"])) for r in mukellef_repo.recent_sends(mid)] if mid else [],
+    )
+
+
+@app.get("/mukellefler/yeni/panel", response_class=HTMLResponse)
+def mukellef_yeni_panel(request: Request, firma: str = ""):
+    return _panel(request, MukellefInput(firma_unvani=firma), None, {})
+
+
+@app.get("/mukellefler/{mid}/panel", response_class=HTMLResponse)
+def mukellef_panel(request: Request, mid: int):
+    row = mukellef_repo.get(mid)
+    if row is None:
+        return render(request, "partials/error.html", message="Mükellef bulunamadı.")
+    m = MukellefInput(**{f: row[f] or "" for f in mukellef_repo.FIELDS})
+    return _panel(request, m, mid, {}, row["aktif"])
+
+
 @app.get("/mukellefler/yeni", response_class=HTMLResponse)
-def mukellef_yeni(request: Request):
-    return render(request, "mukellef_form.html", active="mukellefler", m=MukellefInput(), mid=None, errors={})
+def mukellef_yeni(request: Request, firma: str = ""):
+    return render(
+        request, "mukellef_form.html", active="mukellefler", m=MukellefInput(firma_unvani=firma), mid=None, errors={}
+    )
 
 
 @app.get("/mukellefler/{mid}", response_class=HTMLResponse)
@@ -293,15 +389,23 @@ def mukellef_kaydet(
         else:
             mukellef_repo.create(data)
     except ValidationError as exc:
+        if _is_htmx(request):
+            row = mukellef_repo.get(mid) if mid else None
+            return _panel(request, data, mid, exc.errors, row["aktif"] if row else 1)
         return render(
             request, "mukellef_form.html", active="mukellefler", m=data, mid=mid, errors=exc.errors, aktif=1
         )
-    return RedirectResponse("/mukellefler?q=" + quote(firma_unvani), 303)
+    invalidate_header()
+    url = "/mukellefler?q=" + quote(firma_unvani)
+    return _hx_redirect(url) if _is_htmx(request) else RedirectResponse(url, 303)
 
 
 @app.post("/mukellefler/{mid}/aktif")
-def mukellef_aktif(mid: int, aktif: int = Form(...)):
+def mukellef_aktif(request: Request, mid: int, aktif: int = Form(...)):
     mukellef_repo.set_active(mid, bool(aktif))
+    invalidate_header()
+    if _is_htmx(request):
+        return _hx_redirect("/mukellefler" + ("" if aktif else "?filtre=pasif"))
     return RedirectResponse(f"/mukellefler/{mid}", 303)
 
 
@@ -313,6 +417,15 @@ def mukellef_disa_aktar():
         content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/ice-aktar/ornek")
+def ice_aktar_ornek():
+    return Response(
+        excel_io.sample_workbook(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="ornek_mukellef_listesi.xlsx"'},
     )
 
 
@@ -345,6 +458,7 @@ def ice_aktar_onayla(request: Request, token: str = Form(...)):
     except Exception as exc:
         log.exception("İçe aktarma başarısız")
         return render(request, "partials/error.html", message=f"İçe aktarma yapılamadı, hiçbir kayıt değişmedi: {exc}")
+    invalidate_header()
     return render(request, "partials/import_done.html", added=added, updated=updated, skipped=pv.count("hatali"))
 
 
@@ -380,12 +494,14 @@ def eslesmeyenler(request: Request):
 @app.post("/eslesme")
 def eslesme_kaydet(klasor: str = Form(...), mukellef_id: int = Form(...)):
     mukellef_repo.save_manual_match(klasor, mukellef_id)
+    invalidate_header()
     return RedirectResponse("/eslesmeyenler", 303)
 
 
 @app.post("/eslesme/sil")
 def eslesme_sil(klasor_norm: str = Form(...)):
     mukellef_repo.delete_manual_match(klasor_norm)
+    invalidate_header()
     return RedirectResponse("/eslesmeyenler", 303)
 
 
@@ -424,12 +540,31 @@ def gecmis(request: Request, baslangic: str = "", bitis: str = "", q: str = "", 
     today = date.today()
     baslangic = baslangic or today.replace(day=1).isoformat()
     bitis = bitis or today.isoformat()
-    rows = _history_rows(baslangic, bitis, q, durum, kanal)
+    # Özet sayılar durum süzgecinden bağımsızdır; kartlar aynı zamanda durum süzgecidir
+    all_rows = _history_rows(baslangic, bitis, q, "", kanal)
+    counts = {k: sum(1 for r in all_rows if r["durum"] == k) for k in ("gonderildi", "hata", "bekliyor")}
+    by_kanal = {k: sum(1 for r in all_rows if r["kanal"] == k) for k in KANAL_LABELS}
+    groups: list[dict] = []
+    index: dict[int, dict] = {}
+    for r in all_rows:
+        g = index.get(r["is_id"])
+        if g is None:
+            g = index[r["is_id"]] = {
+                "is_id": r["is_id"], "tarih": r["is_tarihi"], "baslangic": r["baslangic"], "bitis": r["bitis"],
+                "rows": [], "toplam": 0, "hata": 0,
+            }
+            groups.append(g)
+        g["toplam"] += 1
+        g["hata"] += r["durum"] == "hata"
+        if not durum or r["durum"] == durum:
+            g["rows"].append((r, json.loads(r["dosyalar"]), _recipients_text(r)))
     return render(
         request,
         "gecmis.html",
         active="gecmis",
-        rows=[(r, json.loads(r["dosyalar"]), _recipients_text(r)) for r in rows],
+        groups=[g for g in groups if g["rows"]],
+        counts=counts,
+        by_kanal=by_kanal,
         baslangic=baslangic,
         bitis=bitis,
         q=q,
@@ -604,6 +739,7 @@ def ayarlar_kaydet(
         wa_template_footer=" ".join(wa_template_footer.split()),
     )
     settings.save(cfg)
+    invalidate_header()
     # Gmail uygulama şifresi "abcd efgh ijkl mnop" biçiminde gösterilir; boşluklar şifrenin parçası değil
     password = gmail_password.replace(" ", "") if cfg.mail_mode == "gmail" else smtp_password
     password_error = ""

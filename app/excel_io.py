@@ -42,6 +42,8 @@ class ImportRow:
     data: MukellefInput
     mukellef_id: int | None = None
     degisenler: list[str] = field(default_factory=list)
+    # Değişen alanın etiketi -> (eski, yeni)
+    eski_yeni: dict[str, tuple[str, str]] = field(default_factory=dict)
     hatalar: list[str] = field(default_factory=list)
     yeniden_aktif: bool = False
 
@@ -194,14 +196,17 @@ def build_preview(content: bytes) -> ImportPreview:
                 **{f: (getattr(raw, f) or "") or (current[f] or "") for f in mukellef_repo.FIELDS}
             )
             data = mukellef_repo.clean(merged)
-            degisenler = [
-                label
+            eski_yeni = {
+                label: (current[f] or "", getattr(data, f) or "")
                 for f, label in COLUMNS
                 if (getattr(data, f) or "") != (current[f] or "")
-            ]
+            }
+            degisenler = list(eski_yeni)
             yeniden_aktif = not current["aktif"]
             durum = "guncelle" if degisenler or yeniden_aktif else "ayni"
-            row = ImportRow(satir, durum, data, current["id"], degisenler, yeniden_aktif=yeniden_aktif)
+            row = ImportRow(
+                satir, durum, data, current["id"], degisenler, eski_yeni=eski_yeni, yeniden_aktif=yeniden_aktif
+            )
 
         hatalar += list(data.errors.values())
         if hatalar:
@@ -254,6 +259,21 @@ def export_mukellefler() -> bytes:
         for r in mukellef_repo.all_rows(include_passive=False)
     ]
     # Numaralar metin olarak yazılır, baştaki sıfırlar korunur
+    _write_sheet(ws, [label for _, label in COLUMNS], rows, text_cols={2, 3, 4})
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def sample_workbook() -> bytes:
+    """İçe aktarma için örnek dosya: doğru başlıklar ve iki örnek satır."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Mükellefler"
+    rows = [
+        ["ÖRNEK GIDA LTD. ŞTİ.", "1234567890", "", "0532 123 45 67", "muhasebe@ornekgida.com"],
+        ["AYŞE ÖRNEK", "", "10000000146", "0533 765 43 21; 0352 222 33 44", "ayse@ornek.com; muhasebe@ornek.com"],
+    ]
     _write_sheet(ws, [label for _, label in COLUMNS], rows, text_cols={2, 3, 4})
     buf = io.BytesIO()
     wb.save(buf)

@@ -1,0 +1,32 @@
+{# Mükellef formu alanları: düzenleme panelinde ve tam sayfa formda ortak #}
+{% if errors.genel %}<div class="alert err">{{ errors.genel }}</div>{% endif %}
+{% if mid %}<input type="hidden" name="mid" value="{{ mid }}">{% endif %}
+<div class="field">
+  <label for="firma_unvani">Firma ünvanı</label>
+  <input class="wide" type="text" id="firma_unvani" name="firma_unvani" value="{{ m.firma_unvani }}" required>
+  {% if errors.firma_unvani %}<div class="err-text">{{ errors.firma_unvani }}</div>{% endif %}
+</div>
+<div class="grid2">
+  <div class="field">
+    <label for="vergi_no">Vergi no</label>
+    <input class="wide" type="text" id="vergi_no" name="vergi_no" value="{{ m.vergi_no }}" inputmode="numeric" maxlength="10">
+    {% if errors.vergi_no %}<div class="err-text">{{ errors.vergi_no }}</div>{% endif %}
+  </div>
+  <div class="field">
+    <label for="tc_no">TC kimlik no</label>
+    <input class="wide" type="text" id="tc_no" name="tc_no" value="{{ m.tc_no }}" inputmode="numeric" maxlength="11">
+    {% if errors.tc_no %}<div class="err-text">{{ errors.tc_no }}</div>{% endif %}
+  </div>
+</div>
+<div class="field">
+  <label for="mail">Mail adresleri</label>
+  <input class="wide" type="text" id="mail" name="mail" value="{{ m.mail }}" placeholder="ornek@firma.com; muhasebe@firma.com">
+  <small>Birden fazla adresi ; ile ayırın.</small>
+  {% if errors.mail %}<div class="err-text">{{ errors.mail }}</div>{% endif %}
+</div>
+<div class="field">
+  <label for="telefon">Telefonlar</label>
+  <input class="wide" type="tel" id="telefon" name="telefon" value="{{ m.telefon }}" placeholder="0532 123 45 67; 0212 123 45 67">
+  <small>WhatsApp mesajları bu numaralara gider. Birden fazla numarayı ; ile ayırın.</small>
+  {% if errors.telefon %}<div class="err-text">{{ errors.telefon }}</div>{% endif %}
+</div>

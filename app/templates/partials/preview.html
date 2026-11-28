@@ -1,28 +1,25 @@
 {% set wa = 'whatsapp' in pv.kanallar %}
 {% set no_recipient = 'Mail adresi / telefon yok' if wa else 'Mail adresi yok' %}
 {% set labels = {
-  'hazir': ('b-ok', 'Hazır'),
-  'alici_yok': ('b-warn', no_recipient),
-  'eslesmedi': ('b-err', 'Eşleşmedi'),
-  'gonderildi': ('b-info', 'Daha önce gönderildi'),
+  'hazir': ('ok', 'Hazır'),
+  'alici_yok': ('warn', 'Alıcı yok'),
+  'eslesmedi': ('err', 'Eşleşmedi'),
+  'gonderildi': ('info', 'Daha önce gönderildi'),
 } %}
-<div class="card">
-  <h2>Önizleme: {{ pv.start|trdate }} - {{ pv.end|trdate }}</h2>
-  <div class="stats">
-    <div class="stat"><b>{{ pv.count('hazir') }}</b>Gönderime hazır</div>
-    <div class="stat"><b>{{ pv.count('gonderildi') }}</b>Daha önce gönderilmiş</div>
-    <div class="stat"><b>{{ pv.count('alici_yok') }}</b>{{ no_recipient }}</div>
-    <div class="stat"><b>{{ pv.count('eslesmedi') }}</b>Eşleşmeyen klasör</div>
-    <div class="stat"><b>{{ pv.folder_count }}</b>Taranan klasör ({{ '%.1f'|format(pv.seconds) }} sn)</div>
+{% set sorunlu = pv.count('alici_yok') + pv.count('eslesmedi') %}
+<div id="preview-wrap">
+  <div class="tiles" role="group" aria-label="Duruma göre süz">
+    <button type="button" class="tile-btn" data-filter="hazir"><b class="c-ok">{{ pv.count('hazir') }}</b><span>Gönderime hazır</span></button>
+    <button type="button" class="tile-btn" data-filter="gonderildi"><b class="c-info">{{ pv.count('gonderildi') }}</b><span>Daha önce gönderilmiş</span></button>
+    <button type="button" class="tile-btn" data-filter="alici_yok"><b class="c-warn">{{ pv.count('alici_yok') }}</b><span>{{ no_recipient }}</span></button>
+    <button type="button" class="tile-btn" data-filter="eslesmedi"><b class="c-err">{{ pv.count('eslesmedi') }}</b><span>Eşleşmeyen klasör</span></button>
   </div>
 
   {% if pv.count('eslesmedi') %}
-  <div class="alert warn">Eşleşmeyen klasörlerdeki dosyalar gönderilmez. <a href="/eslesmeyenler">Eşleşmeyen Klasörler</a> sayfasından mükellefe bağlayıp tekrar tarayın.</div>
-  {% endif %}
-  {% if wa %}
-  <div class="alert info">Her mükellef için <b>Mail</b>, <b>WhatsApp</b> veya ikisini birden işaretleyin; varsayılan olarak mükellefe en son kullanılan kanal seçili gelir.
-    Bir dosya daha önce gönderildiği kanaldan tekrar gönderilmez. WhatsApp'ta her dosya ayrı mesajla, kayıtlı tüm numaralara gider;
-    "gönderildi" bilgisi mesajın Meta'ya iletildiğini gösterir.</div>
+  <div class="alert err alert-row">
+    <span>{{ pv.count('eslesmedi') }} klasör bir mükellefle eşleşmedi; içindeki dosyalar gönderilmez. Bağladıktan sonra tekrar tarayın.</span>
+    <a class="btn secondary" href="/eslesmeyenler">Eşleştir</a>
+  </div>
   {% endif %}
   {% if pv.folder_errors %}
   <div class="alert err">Bazı klasörler okunamadı:<br>{% for e in pv.folder_errors[:10] %}{{ e }}<br>{% endfor %}</div>
@@ -35,87 +32,117 @@
   {% endif %}
 
   {% if not pv.rows %}
-    <p class="muted">Bu tarih aralığında değiştirilmiş tahakkuk dosyası bulunamadı.</p>
+    <div class="panel empty-state">Bu tarih aralığında değiştirilmiş tahakkuk dosyası bulunamadı.</div>
   {% else %}
   <form id="preview-form" hx-post="/gonder" hx-target="#job" hx-swap="innerHTML"
         hx-confirm="Seçilen dosyalar mükelleflere gönderilecek. Onaylıyor musunuz?"
         hx-on::after-request="if(event.detail.successful) window.scrollTo({top:0, behavior:'smooth'})">
     <input type="hidden" name="preview_id" value="{{ pv.id }}">
-    <table class="preview-table">
-      <colgroup>
-        <col style="width:36px"><col style="width:22%"><col style="width:18%"><col><col style="width:160px">
-      </colgroup>
-      <thead>
-        <tr><th><input type="checkbox" class="all-cb" id="cb-mukellef" title="Tüm mükellefleri seç"></th>
-            <th><label for="cb-mukellef">Mükellef / Klasör</label></th>
-            <th>{% if wa %}Kanal / Alıcı
-              <div class="bulk-kanal"><span class="seg" role="group" aria-label="Tüm mükellefler için kanal" title="Tüm mükellefler için kanal seçimi">
-                <button type="button" class="seg-btn" data-all-kanal="mail" aria-pressed="false">Mail</button><button type="button" class="seg-btn" data-all-kanal="whatsapp" aria-pressed="false">WhatsApp</button><button type="button" class="seg-btn" data-all-kanal="ikisi" aria-pressed="false">İkisi</button>
-              </span><span class="bulk-mixed muted" hidden>karışık</span>
-              </div>{% else %}Alıcı{% endif %}</th>
-            <th><label><input type="checkbox" class="all-cb" title="Tüm dosyaları seç"> Dosyalar</label></th><th>Durum</th></tr>
-      </thead>
-      <tbody>
-      {% for row in pv.rows %}
-        {% set sendable = row.mukellef is not none and row.available_kanallar %}
-        <tr class="{{ 'muted-row' if not sendable }}">
-          <td><input type="checkbox" class="row-cb" title="Mükellefin tüm dosyalarını seç" {{ 'disabled' if not sendable }}></td>
-          <td>
-            {% if row.mukellef %}<b>{{ row.mukellef.firma_unvani }}</b><br>{% endif %}
-            <span class="muted">📁 {{ row.folders|join(', ') }}</span>
-          </td>
-          <td data-label="{{ 'Kanal / Alıcı' if wa else 'Alıcı' }}">
-            {% if row.mukellef is none %}<span class="muted">-</span>
-            {% elif not wa %}
-              {% for m in row.recipients_for('mail') %}{{ m }}<br>{% else %}<span class="muted">-</span>{% endfor %}
-              {% if row.available_kanallar %}<input type="hidden" name="kanal" value="{{ row.mukellef.id }}:mail">{% endif %}
-            {% else %}
-              {% for k in pv.kanallar %}
-              {% set rcpt = row.recipients_for(k) %}
-              <div class="kanal-opt{{ ' off' if not rcpt }}">
-                <label><input type="checkbox" class="kanal-cb" name="kanal" value="{{ row.mukellef.id }}:{{ k }}" data-kanal="{{ k }}"
-                       {{ 'checked' if k in row.default_kanallar }} {{ 'disabled' if not rcpt }}> {{ kanal_labels[k] }}</label>
-                <div class="kanal-to">{% for m in rcpt %}{{ m|phone if k == 'whatsapp' else m }}<br>{% else %}<span class="muted">{{ row.missing_note(k) }}</span>{% endfor %}</div>
-              </div>
-              {% endfor %}
-            {% endif %}
-          </td>
-          <td data-label="Dosyalar">
-            <ul class="files">
-            {% for f in row.files %}
-              <li>
-                <input type="checkbox" class="file-cb" name="dosya" value="{{ f.id }}" data-sent="{{ f.sent|join(' ') }}"
-                       {{ 'disabled' if not sendable }} {{ 'checked' if sendable and row.file_selected_by_default(f) }}>
-                <div>
-                  <div class="fline">
-                    <button type="button" class="ftoggle" aria-expanded="false" aria-controls="fd-{{ f.id }}"
-                            aria-label="{{ f.info.name }} ayrıntıları" title="Ayrıntıları göster"></button>
-                    <a class="fname" href="/dosya/{{ pv.id }}/{{ f.id }}" target="_blank" rel="noopener" title="Dosyayı aç">{{ f.info.name }}</a>
-                    {% for k, when in f.sent|dictsort %}<span class="badge b-info">{{ (kanal_labels[k] ~ ' ile ') if wa }}gönderildi {{ when|trdate }}</span>{% endfor %}
-                  </div>
-                  <dl class="fdetail" id="fd-{{ f.id }}" hidden>
-                    <dt>Boyut</dt><dd>{{ f.info.size|filesize }}</dd>
-                    <dt>Tarih</dt><dd>{{ f.info.mtime|ts }}</dd>
-                    <dt>Yol</dt><dd class="fpath">{{ f.info.path }}</dd>
-                  </dl>
+    <div class="panel">
+      <div class="panel-bar tabs-bar">
+        <div class="tabs" role="tablist" aria-label="Duruma göre süz">
+          <button type="button" class="tab" role="tab" data-filter="tumu">Tümü <span class="n">{{ pv.rows|length }}</span></button>
+          <button type="button" class="tab" role="tab" data-filter="hazir">Hazır <span class="n">{{ pv.count('hazir') }}</span></button>
+          <button type="button" class="tab" role="tab" data-filter="gonderildi">Gönderilmiş <span class="n">{{ pv.count('gonderildi') }}</span></button>
+          <button type="button" class="tab" role="tab" data-filter="sorunlu">Sorunlu <span class="n">{{ sorunlu }}</span></button>
+        </div>
+        <div class="page-actions">
+          <div class="search" style="flex:0 1 220px">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="pv-search" aria-label="Mükellef ara" placeholder="Mükellef ara" data-no-submit>
+          </div>
+          {% if wa %}
+          <div class="bulk-kanal"><span class="muted">Kanal:</span>
+            <span class="seg" role="group" aria-label="Tüm mükellefler için kanal" title="Tüm mükellefler için kanal seçimi">
+              <button type="button" class="seg-btn" data-all-kanal="son" aria-pressed="false">Son kullanılan</button><button type="button" class="seg-btn" data-all-kanal="mail" aria-pressed="false">Mail</button><button type="button" class="seg-btn" data-all-kanal="whatsapp" aria-pressed="false">WhatsApp</button><button type="button" class="seg-btn" data-all-kanal="ikisi" aria-pressed="false">İkisi</button>
+            </span><span class="bulk-mixed muted" hidden>karışık</span>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      <table class="preview-table">
+        <colgroup>
+          <col style="width:40px"><col style="width:24%"><col style="width:22%"><col><col style="width:170px">
+        </colgroup>
+        <thead>
+          <tr><th><input type="checkbox" class="all-cb" id="cb-mukellef" title="Görünen tüm mükellefleri seç"></th>
+              <th><label for="cb-mukellef">Mükellef / Klasör</label></th>
+              <th>{{ 'Kanal / Alıcı' if wa else 'Alıcı' }}</th>
+              <th><label><input type="checkbox" class="all-cb" title="Görünen tüm dosyaları seç"> Dosyalar</label></th><th>Durum</th></tr>
+        </thead>
+        <tbody>
+        {% for row in pv.rows %}
+          {% set sendable = row.mukellef is not none and row.available_kanallar %}
+          <tr class="{{ 'muted-row' if not sendable }}" data-status="{{ row.status }}"
+              data-name="{{ ((row.mukellef.firma_unvani if row.mukellef else '') ~ ' ' ~ row.folders|join(' '))|lower }}">
+            <td><input type="checkbox" class="row-cb" title="Mükellefin tüm dosyalarını seç" {{ 'disabled' if not sendable }}></td>
+            <td>
+              {% if row.mukellef %}<b>{{ row.mukellef.firma_unvani }}</b>{% else %}<b class="muted">Eşleşmeyen klasör</b>{% endif %}
+              <div class="folder-line"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>{{ row.folders|join(', ') }}</div>
+            </td>
+            <td data-label="{{ 'Kanal / Alıcı' if wa else 'Alıcı' }}">
+              {% if row.mukellef is none %}<span class="muted">-</span>
+              {% elif not wa %}
+                <div class="kanal-to">{% for m in row.recipients_for('mail') %}{{ m }}<br>{% else %}<span class="muted">Mail adresi yok</span>{% endfor %}</div>
+                {% if row.available_kanallar %}<input type="hidden" name="kanal" value="{{ row.mukellef.id }}:mail">{% endif %}
+              {% else %}
+                <div class="kanal-pills">
+                {% for k in pv.kanallar %}
+                  {% set rcpt = row.recipients_for(k) %}
+                  <label class="kanal-pill k-{{ k }}{{ ' off' if not rcpt }}" title="{{ row.missing_note(k) if not rcpt else '' }}"><input type="checkbox" class="kanal-cb" name="kanal" value="{{ row.mukellef.id }}:{{ k }}" data-kanal="{{ k }}"
+                         {{ 'checked' if k in row.default_kanallar }} {{ 'disabled' if not rcpt }} data-default="{{ 1 if k in row.default_kanallar else 0 }}">{{ kanal_labels[k] }}</label>
+                {% endfor %}
                 </div>
-              </li>
-            {% endfor %}
-            </ul>
-          </td>
-          <td class="status-cell"><span class="badge {{ labels[row.status][0] }}">{{ labels[row.status][1] }}</span>
-              {% if (row.status == 'eslesmedi' and row.note != 'eşleşmedi') or (row.status == 'alici_yok' and wa) %}<br><small class="muted">{{ row.note }}</small>{% endif %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <div class="sticky-actions">
+                {% for k in pv.kanallar %}
+                  {% set rcpt = row.recipients_for(k) %}
+                  <div class="kanal-to" data-kanal-to="{{ k }}">{% for m in rcpt %}{{ m|phone if k == 'whatsapp' else m }}<br>{% else %}<span class="muted">{{ row.missing_note(k) }}</span>{% endfor %}</div>
+                {% endfor %}
+              {% endif %}
+            </td>
+            <td data-label="Dosyalar">
+              <ul class="files">
+              {% for f in row.files %}
+                <li>
+                  <input type="checkbox" class="file-cb" name="dosya" value="{{ f.id }}" data-sent="{{ f.sent|join(' ') }}"
+                         {{ 'disabled' if not sendable }} {{ 'checked' if sendable and row.file_selected_by_default(f) }}>
+                  <div>
+                    <div class="fline">
+                      <button type="button" class="ftoggle" aria-expanded="false" aria-controls="fd-{{ f.id }}"
+                              aria-label="{{ f.info.name }} ayrıntıları" title="Ayrıntıları göster"></button>
+                      <a class="fname" href="/dosya/{{ pv.id }}/{{ f.id }}" target="_blank" rel="noopener" title="Dosyayı aç">{{ f.info.name }}</a>
+                      <span class="fsize">{{ f.info.size|filesize }}</span>
+                      {% for k, when in f.sent|dictsort %}<span class="badge b-info">{{ (kanal_labels[k] ~ ' · ') if wa }}{{ when|trdate }}</span>{% endfor %}
+                    </div>
+                    <dl class="fdetail" id="fd-{{ f.id }}" hidden>
+                      <dt>Boyut</dt><dd>{{ f.info.size|filesize }}</dd>
+                      <dt>Tarih</dt><dd>{{ f.info.mtime|ts }}</dd>
+                      <dt>Yol</dt><dd class="fpath">{{ f.info.path }}</dd>
+                    </dl>
+                  </div>
+                </li>
+              {% endfor %}
+              </ul>
+            </td>
+            <td class="status-cell"><span class="dot-badge {{ labels[row.status][0] }}">{{ labels[row.status][1] }}</span>
+                {% if (row.status == 'eslesmedi' and row.note != 'eşleşmedi') or row.status == 'alici_yok' %}<div class="muted status-note">{{ row.note }}</div>{% endif %}</td>
+          </tr>
+        {% endfor %}
+          <tr class="no-match" hidden><td colspan="5" class="empty-state">Bu süzgece uyan mükellef yok.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="bottom-bar sticky-actions">
       <label class="select-all-mobile" style="margin:0;font-weight:400"><input type="checkbox" class="all-cb"> Tümü</label>
-      {% if wa %}<span class="select-all-mobile bulk-kanal">Kanal: <span class="seg" role="group" aria-label="Tüm mükellefler için kanal">
-                <button type="button" class="seg-btn" data-all-kanal="mail" aria-pressed="false">Mail</button><button type="button" class="seg-btn" data-all-kanal="whatsapp" aria-pressed="false">WhatsApp</button><button type="button" class="seg-btn" data-all-kanal="ikisi" aria-pressed="false">İkisi</button>
-              </span><span class="bulk-mixed muted" hidden>karışık</span></span>{% endif %}
-      <button type="submit" id="send-btn">Seçilenleri gönder</button>
-      <span id="sel-count" class="muted"></span>
+      <div class="grow sel-summary">
+        <b id="sel-files"></b>
+        {% if wa %}
+        <span class="legend-dot" id="sel-mail" style="--c: var(--primary)"></span>
+        <span class="legend-dot" id="sel-wa" style="--c: #1f6f5c"></span>
+        {% endif %}
+        <span id="sel-nokanal" class="warn-text" hidden></span>
+      </div>
+      <button type="submit" id="send-btn">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>Seçilenleri gönder</button>
     </div>
   </form>
   <script>
@@ -131,6 +158,8 @@
       ? kanalBoxes(tr).filter(c => c.checked).map(c => c.dataset.kanal)
       : (tr.querySelector('input[name=kanal]') ? ['mail'] : []);
     const sentIn = c => (c.dataset.sent || '').split(' ').filter(Boolean);
+    // Süzgeç veya aramayla gizlenen satırlar "tümünü seç"ten etkilenmez
+    const visibleFiles = () => files().filter(c => !c.closest('tr').hidden);
     const mark = (box, list) => {
       const n = list.filter(c => c.checked).length;
       box.checked = list.length > 0 && n === list.length;
@@ -139,26 +168,31 @@
     function refresh(save) {
       form.querySelectorAll('.row-cb').forEach(rc => mark(rc, files(rc.closest('tr'))));
       const all = files();
-      form.querySelectorAll('.all-cb').forEach(b => mark(b, all));
+      const shown = visibleFiles();
+      form.querySelectorAll('.all-cb').forEach(b => mark(b, shown));
       let n = 0, noKanal = 0;
       const per = {mail: 0, whatsapp: 0};
       form.querySelectorAll('tbody tr').forEach(tr => {
         const checked = files(tr).filter(c => c.checked).length;
         const kanals = rowKanals(tr);
         tr.classList.toggle('no-kanal', checked > 0 && kanals.length === 0);
+        // Seçili olmayan kanalın alıcıları soluk gösterilir
+        tr.querySelectorAll('[data-kanal-to]').forEach(el => el.classList.toggle('off', !kanals.includes(el.dataset.kanalTo)));
         if (!checked) return;
         if (!kanals.length) { noKanal++; return; }
         n += checked;
         kanals.forEach(k => per[k]++);
       });
       if (MULTI) markBulk();
-      const parts = [n + ' dosya seçili'];
+      document.getElementById('sel-files').textContent = n + ' dosya seçili';
       if (MULTI) {
-        if (per.mail) parts.push(per.mail + ' mükellefe mail');
-        if (per.whatsapp) parts.push(per.whatsapp + ' mükellefe WhatsApp');
+        const m = document.getElementById('sel-mail'), w = document.getElementById('sel-wa');
+        m.textContent = per.mail + ' mükellefe mail';
+        w.textContent = per.whatsapp + ' mükellefe WhatsApp';
       }
-      if (noKanal) parts.push(noKanal + ' mükellef için kanal seçilmedi');
-      document.getElementById('sel-count').textContent = parts.join(' · ');
+      const nk = document.getElementById('sel-nokanal');
+      nk.textContent = noKanal + ' mükellef için kanal seçilmedi';
+      nk.hidden = !noKanal;
       document.getElementById('send-btn').disabled = n === 0;
       const what = MULTI
         ? [per.mail && per.mail + ' mükellefe mail', per.whatsapp && per.whatsapp + ' mükellefe WhatsApp'].filter(Boolean).join(' ve ') + ' ile'
@@ -179,7 +213,9 @@
     // "Tümü" seçeneğinin bir satırda işaretleyeceği kanallar; null: istenen kanal bu mükellefte yok, satır değişmez
     function wanted(tr, which) {
       const boxes = kanalBoxes(tr);
-      const want = which === 'ikisi' ? boxes.map(b => b.dataset.kanal) : [which];
+      const want = which === 'ikisi' ? boxes.map(b => b.dataset.kanal)
+        : which === 'son' ? boxes.filter(b => b.dataset.default === '1').map(b => b.dataset.kanal)
+        : [which];
       return boxes.some(b => want.includes(b.dataset.kanal)) ? want : null;
     }
     // Tüm satırlarda kanal seçimi: mail, whatsapp veya ikisi
@@ -204,7 +240,7 @@
         return kanalBoxes(tr).every(b => b.checked === want.includes(b.dataset.kanal));
       });
       // Sadece mail adresi olan mükelleflerde "Mail" ile "İkisi" aynı sonucu verir; sade olan gösterilir
-      const active = rows.length ? ['mail', 'whatsapp', 'ikisi'].find(matches) : null;
+      const active = rows.length ? ['son', 'mail', 'whatsapp', 'ikisi'].find(matches) : null;
       form.querySelectorAll('[data-all-kanal]').forEach(b => b.setAttribute('aria-pressed', b.dataset.allKanal === active));
       form.querySelectorAll('.bulk-mixed').forEach(el => el.hidden = !rows.length || !!active);
     }
@@ -212,6 +248,38 @@
     function checkUnsent(tr, kanal) {
       files(tr).forEach(c => { if (!sentIn(c).includes(kanal)) c.checked = true; });
     }
+    // Duruma göre süzme (sekmeler ve özet kartları) ve arama
+    let filter = 'tumu';
+    const wrap = document.getElementById('preview-wrap');
+    const search = document.getElementById('pv-search');
+    function applyFilter() {
+      const q = search.value.trim().toLocaleLowerCase('tr');
+      let shown = 0;
+      form.querySelectorAll('tbody tr[data-status]').forEach(tr => {
+        const st = tr.dataset.status;
+        const okStatus = filter === 'tumu' || st === filter || (filter === 'sorunlu' && (st === 'alici_yok' || st === 'eslesmedi'));
+        tr.hidden = !(okStatus && (!q || tr.dataset.name.includes(q)));
+        if (!tr.hidden) shown++;
+      });
+      form.querySelector('tr.no-match').hidden = shown > 0;
+      wrap.querySelectorAll('[data-filter]').forEach(b => {
+        const on = b.dataset.filter === filter;
+        b.classList.toggle('active', on);
+        if (b.classList.contains('tab')) b.setAttribute('aria-selected', on);
+        else b.setAttribute('aria-pressed', on);
+      });
+      refresh(false);
+    }
+    wrap.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
+      // Seçili özet kartına tekrar basılınca süzgeç kalkar
+      filter = (b.classList.contains('tile-btn') && filter === b.dataset.filter) ? 'tumu' : b.dataset.filter;
+      applyFilter();
+    }));
+    search.addEventListener('input', applyFilter);
+    search.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+    search.addEventListener('change', e => e.stopPropagation());
+    search.addEventListener('input', e => e.stopPropagation());
+
     form.addEventListener('click', e => {
       const bulk = e.target.closest('[data-all-kanal]');
       if (bulk) { setAll(bulk.dataset.allKanal); return; }
@@ -224,7 +292,7 @@
     });
     form.addEventListener('change', e => {
       const t = e.target;
-      if (t.classList.contains('all-cb')) files().forEach(c => c.checked = t.checked);
+      if (t.classList.contains('all-cb')) visibleFiles().forEach(c => c.checked = t.checked);
       else if (t.classList.contains('row-cb')) files(t.closest('tr')).forEach(c => c.checked = t.checked);
       else if (t.classList.contains('kanal-cb') && t.checked) checkUnsent(t.closest('tr'), t.dataset.kanal);
       refresh(true);
@@ -246,7 +314,7 @@
         });
       }
     } catch (e) {}
-    refresh(false);
+    applyFilter();
   })();
   </script>
   {% endif %}

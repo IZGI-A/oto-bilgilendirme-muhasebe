@@ -150,14 +150,33 @@ def get(mid: int) -> sqlite3.Row | None:
         return conn.execute("SELECT * FROM mukellef WHERE id=?", (mid,)).fetchone()
 
 
-def search(q: str = "", page: int = 1, per_page: int = 50, include_passive: bool = False):
-    """(satırlar, toplam). Arama ünvan, vergi no, TC no ve mailde yapılır."""
-    where = [] if include_passive else ["aktif = 1"]
+# Mükellef listesindeki süzgeçler
+FILTERS = {
+    "tumu": "aktif = 1",
+    "mail_yok": "aktif = 1 AND COALESCE(mail, '') = ''",
+    "tel_yok": "aktif = 1 AND COALESCE(telefon, '') = ''",
+    "pasif": "aktif = 0",
+}
+
+
+def filter_counts() -> dict[str, int]:
+    with db.connect() as conn:
+        return {k: conn.execute(f"SELECT COUNT(*) FROM mukellef WHERE {w}").fetchone()[0] for k, w in FILTERS.items()}
+
+
+def search(q: str = "", page: int = 1, per_page: int = 50, include_passive: bool = False, filtre: str = ""):
+    """(satırlar, toplam). Arama ünvan, vergi no, TC no, telefon ve mailde yapılır."""
+    if filtre in FILTERS:
+        where = [FILTERS[filtre]]
+    else:
+        where = [] if include_passive else ["aktif = 1"]
     params: list = []
     if q.strip():
         like = f"%{q.strip()}%"
-        where.append("(firma_unvani LIKE ? OR firma_norm LIKE ? OR vergi_no LIKE ? OR tc_no LIKE ? OR mail LIKE ?)")
-        params += [like, f"%{normalize(q)}%", like, like, like]
+        where.append(
+            "(firma_unvani LIKE ? OR firma_norm LIKE ? OR vergi_no LIKE ? OR tc_no LIKE ? OR mail LIKE ? OR telefon LIKE ?)"
+        )
+        params += [like, f"%{normalize(q)}%", like, like, like, like]
     clause = ("WHERE " + " AND ".join(where)) if where else ""
     with db.connect() as conn:
         total = conn.execute(f"SELECT COUNT(*) FROM mukellef {clause}", params).fetchone()[0]
@@ -166,6 +185,39 @@ def search(q: str = "", page: int = 1, per_page: int = 50, include_passive: bool
             params + [per_page, (max(page, 1) - 1) * per_page],
         ).fetchall()
     return rows, total
+
+
+def last_sends(ids: list[int]) -> dict[int, dict]:
+    """Her mükellefin son başarılı gönderimi: {"tarih", "kanallar"} (aynı işteki kanallar)."""
+    out: dict[int, dict] = {}
+    if not ids:
+        return out
+    with db.connect() as conn:
+        for i in range(0, len(ids), 500):
+            chunk = ids[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            for r in conn.execute(
+                f"SELECT mukellef_id, is_id, kanal, sent_at FROM gonderim_kalem "
+                f"WHERE durum = 'gonderildi' AND mukellef_id IN ({marks}) ORDER BY is_id",
+                chunk,
+            ):
+                cur = out.get(r["mukellef_id"])
+                if cur is None or r["is_id"] > cur["is_id"]:
+                    cur = out[r["mukellef_id"]] = {"is_id": r["is_id"], "tarih": r["sent_at"], "kanallar": []}
+                if r["kanal"] not in cur["kanallar"]:
+                    cur["kanallar"].append(r["kanal"])
+                cur["tarih"] = max(cur["tarih"] or "", r["sent_at"] or "")
+    return out
+
+
+def recent_sends(mid: int, limit: int = 3) -> list[sqlite3.Row]:
+    """Düzenleme panelinde gösterilen son gönderimler."""
+    with db.connect() as conn:
+        return conn.execute(
+            "SELECT k.kanal, k.durum, k.dosyalar, COALESCE(k.sent_at, i.created_at) AS tarih FROM gonderim_kalem k "
+            "JOIN gonderim_isi i ON i.id = k.is_id WHERE k.mukellef_id = ? ORDER BY k.id DESC LIMIT ?",
+            (mid, limit),
+        ).fetchall()
 
 
 def all_rows(include_passive: bool = True) -> list[sqlite3.Row]:
