@@ -148,3 +148,13 @@ def test_migration_clears_sgk_values(tmp_path, monkeypatch):
     with db.connect() as c:
         row = c.execute("SELECT * FROM mukellef").fetchone()
     assert "sgk_sicil_no" not in row.keys() and row["telefon"] is None and row["firma_unvani"] == "A"
+
+
+def test_multiple_phones():
+    mid = mukellef_repo.create(MukellefInput("ÇOK TEL", "6666666666", "", "0532 111 22 33 , 0212 444 55 66;; ", ""))
+    assert mukellef_repo.get(mid)["telefon"] == "0532 111 22 33; 0212 444 55 66"
+    with pytest.raises(ValidationError) as exc:
+        mukellef_repo.create(MukellefInput("X", "6666666660", "", "05321112233; abc", ""))
+    assert exc.value.errors["telefon"] == "Geçersiz telefon: abc"
+    pv = excel_io.build_preview(_xlsx([("EXCEL TEL", "7777777777", None, "5321234567 / 2124445566", None)]))
+    assert pv.rows[0].data.telefon == "05321234567; 02124445566"

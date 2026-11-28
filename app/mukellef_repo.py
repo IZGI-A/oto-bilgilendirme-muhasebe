@@ -46,6 +46,11 @@ def is_valid_tckn(tc: str) -> bool:
     return sum(d[:10]) % 10 == d[10]
 
 
+def split_phones(value: str) -> list[str]:
+    """Birden fazla telefon ; , / veya satır sonu ile ayrılır (numaranın içindeki boşluklar korunur)."""
+    return [" ".join(p.split()) for p in re.split(r"[;,/\n]+", value or "") if p.strip()]
+
+
 def split_mails(value: str) -> list[str]:
     return [m.strip() for m in re.split(r"[;,\s]+", value or "") if m.strip()]
 
@@ -56,7 +61,7 @@ def clean(data: MukellefInput) -> MukellefInput:
         firma_unvani=" ".join((data.firma_unvani or "").split()),
         vergi_no=digits_only(data.vergi_no),
         tc_no=digits_only(data.tc_no),
-        telefon=" ".join((data.telefon or "").split()),
+        telefon="; ".join(split_phones(data.telefon)),
     )
     mails = split_mails(data.mail)
     out.mail = "; ".join(mails)
@@ -69,8 +74,11 @@ def clean(data: MukellefInput) -> MukellefInput:
         errors["tc_no"] = "TC kimlik no geçersiz"
     if not out.vergi_no and not out.tc_no:
         errors["vergi_no"] = "Vergi no veya TC kimlik no girilmeli"
-    if out.telefon and (not _PHONE.match(out.telefon) or not 7 <= len(digits_only(out.telefon)) <= 15):
-        errors["telefon"] = "Telefon numarası geçersiz"
+    bad_phones = [
+        p for p in split_phones(out.telefon) if not _PHONE.match(p) or not 7 <= len(digits_only(p)) <= 15
+    ]
+    if bad_phones:
+        errors["telefon"] = "Geçersiz telefon: " + ", ".join(bad_phones)
     bad = [m for m in mails if not _EMAIL.match(m)]
     if bad:
         errors["mail"] = "Geçersiz mail: " + ", ".join(bad)

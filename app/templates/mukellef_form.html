@@ -25,7 +25,8 @@
     </div>
     <div class="field">
       <label for="telefon">Telefon</label>
-      <input class="wide" type="tel" id="telefon" name="telefon" value="{{ m.telefon }}" placeholder="0532 123 45 67">
+      <input class="wide" type="tel" id="telefon" name="telefon" value="{{ m.telefon }}" placeholder="0532 123 45 67; 0212 123 45 67">
+      <small>Birden fazla numarayı ; ile ayırın.</small>
       {% if errors.telefon %}<div class="err-text">{{ errors.telefon }}</div>{% endif %}
     </div>
     <div class="field">

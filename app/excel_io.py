@@ -76,9 +76,10 @@ def _fix_vergi_no(value: str) -> str:
 
 def _fix_telefon(value: str) -> str:
     # Excel sayıya çevirince baştaki sıfır silinir: 5321234567 -> 05321234567
-    if value.isdigit() and len(value) == 10 and value[0] in "2345":
-        return "0" + value
-    return value
+    def fix(phone: str) -> str:
+        return "0" + phone if phone.isdigit() and len(phone) == 10 and phone[0] in "2345" else phone
+
+    return "; ".join(fix(p) for p in mukellef_repo.split_phones(value))
 
 
 _OLE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # eski .xls (Excel 97-2003)
