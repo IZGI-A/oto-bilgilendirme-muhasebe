@@ -29,14 +29,16 @@ from .matcher import Matcher
 from .mukellef_repo import MukellefInput, ValidationError
 
 HOST = "127.0.0.1"
-# *.localhost tarayıcılarda (Chrome, Edge, Firefox) ayar gerektirmeden 127.0.0.1'e çözülür
-HOSTNAME = "tahakkukmail.localhost"
+# *.localhost tarayıcılarda (Chrome, Edge, Firefox) ayar gerektirmeden 127.0.0.1'e çözülür.
+# Tarayıcı yeni adla açılır; eski ad (yer imleri bozulmasın diye) de kabul edilir.
+HOSTNAME = "musavirpostasi.localhost"
+LEGACY_HOSTNAME = "tahakkukmail.localhost"
 # 80 doluysa veya yetki yoksa (macOS) 8765'e düşülür
 PORTS = (80, 8765)
 PING_PATH = "/_tahakkukmail"
 APP_ID = "tahakkukmail"
 # Tarayıcıdaki başka sitelerin bu yerel uygulamaya istek atmasını (CSRF, DNS rebinding) engellemek için
-ALLOWED_HOSTS = {"127.0.0.1", "localhost", HOSTNAME}
+ALLOWED_HOSTS = {"127.0.0.1", "localhost", HOSTNAME, LEGACY_HOSTNAME}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 log = logging.getLogger("tahakkuk")
 

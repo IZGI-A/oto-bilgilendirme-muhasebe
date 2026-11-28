@@ -89,8 +89,8 @@ def test_export_download(client):
 
 def test_ping_and_url(client):
     assert client.get(PING_PATH).text == APP_ID
-    assert app_url(80) == "http://tahakkukmail.localhost/"
-    assert app_url(8765) == "http://tahakkukmail.localhost:8765/"
+    assert app_url(80) == "http://musavirpostasi.localhost/"
+    assert app_url(8765) == "http://musavirpostasi.localhost:8765/"
 
 
 def test_scan_kept_after_navigation_and_file_view(client, zirvedata):

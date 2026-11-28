@@ -40,7 +40,19 @@ def test_foreign_host_rejected(client, host):
     assert r.status_code == 400
 
 
-@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.1:8765", "localhost", "tahakkukmail.localhost", "TahakkukMail.localhost:80"])
+@pytest.mark.parametrize(
+    "host",
+    [
+        "127.0.0.1",
+        "127.0.0.1:8765",
+        "localhost",
+        "musavirpostasi.localhost",
+        "MusavirPostasi.localhost:8765",
+        # Eski ad: yer imleri çalışmaya devam eder
+        "tahakkukmail.localhost",
+        "TahakkukMail.localhost:80",
+    ],
+)
 def test_local_hosts_allowed(client, host):
     assert client.get("/_tahakkukmail", headers={"host": host}).status_code == 200
 
