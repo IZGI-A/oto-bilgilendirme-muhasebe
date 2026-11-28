@@ -2,9 +2,9 @@
 {% block content %}
 <h1>Tahakkuk Gönderimi</h1>
 
-{% if not cfg.zirvedata_path or not cfg.sender_email %}
+{% if not cfg.zirvedata_path or not (cfg.sender_email or cfg.whatsapp_enabled) %}
 <div class="alert warn">
-  Başlamadan önce <a href="/ayarlar">Ayarlar</a> sayfasından Zirvedata klasörünü ve mail hesabını ayarlayın.
+  Başlamadan önce <a href="/ayarlar">Ayarlar</a> sayfasından Zirvedata klasörünü ve mail hesabını (veya WhatsApp'ı) ayarlayın.
 </div>
 {% endif %}
 
@@ -37,7 +37,8 @@
       <span id="scan-ind" class="htmx-indicator muted">Klasörler taranıyor…</span>
     </div>
   </form>
-  <p class="muted" style="margin:10px 0 0">Değiştirilme tarihi bu aralıkta olan tahakkuk dosyaları listelenir. Gönderim yapılmadan önce onayınız istenir.</p>
+  <p class="muted" style="margin:10px 0 0">Değiştirilme tarihi bu aralıkta olan tahakkuk dosyaları listelenir. Gönderim yapılmadan önce onayınız istenir.
+  {% if cfg.whatsapp_enabled %}Taramadan sonra her mükellef için Mail, WhatsApp veya ikisini birden seçebilirsiniz.{% endif %}</p>
 </div>
 
 <div id="preview">{% if pv %}{% include "partials/preview.html" %}{% endif %}</div>

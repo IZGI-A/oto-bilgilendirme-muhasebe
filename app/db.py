@@ -72,8 +72,15 @@ ALTER TABLE mukellef RENAME COLUMN sgk_sicil_no TO telefon;
 UPDATE mukellef SET telefon = NULL;
 """
 
+# Gönderim kanalı (mail | whatsapp). "Daha önce gönderildi" kontrolü kanal bazında yapılır:
+# mail ile giden dosya WhatsApp'tan da gönderilebilir. Eski kayıtlar mail kabul edilir.
+MIGRATION_V3 = """
+ALTER TABLE gonderim_kalem ADD COLUMN kanal TEXT NOT NULL DEFAULT 'mail';
+ALTER TABLE gonderilen_dosya ADD COLUMN kanal TEXT NOT NULL DEFAULT 'mail';
+"""
+
 # Her eleman bir sürüm yükseltmesi: MIGRATIONS[0] şemayı 0 -> 1'e taşır.
-MIGRATIONS = [SCHEMA_V1, MIGRATION_V2]
+MIGRATIONS = [SCHEMA_V1, MIGRATION_V2, MIGRATION_V3]
 
 
 def _connect() -> sqlite3.Connection:

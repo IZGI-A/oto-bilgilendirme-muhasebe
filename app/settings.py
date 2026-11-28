@@ -57,6 +57,10 @@ DEFAULT_BODY = (
     "İyi çalışmalar dileriz."
 )
 
+# WhatsApp şablon metni, alan etiketleriyle ({firma}, {bitis}...). Meta'ya girilecek {{1}}, {{2}}'li
+# metin ve wa_body_params bundan çıkarılır. Mesaj Meta'da onaylanan metinle gider.
+DEFAULT_WA_BODY = "Sayın {firma},\nTahakkuk belgeniz ektedir. İyi çalışmalar dileriz."
+
 
 @dataclass
 class Settings:
@@ -78,6 +82,15 @@ class Settings:
     body_is_html: bool = False
     send_delay_sec: float = 2.0
     max_mail_mb: float = 20.0
+    # WhatsApp Business Cloud API (Meta). Erişim anahtarı (token) bilgisayarın şifreli kasasında tutulur.
+    whatsapp_enabled: bool = False
+    wa_phone_number_id: str = ""
+    wa_template_name: str = "tahakkuk_bildirimi"
+    wa_template_lang: str = "tr"
+    # Şablondaki {{1}}, {{2}}, ... değişkenlerine sırayla yazılacak alanlar
+    wa_body_params: list[str] = field(default_factory=lambda: ["firma"])
+    wa_template_body: str = DEFAULT_WA_BODY
+    wa_template_footer: str = ""
 
 
 _lock = threading.Lock()

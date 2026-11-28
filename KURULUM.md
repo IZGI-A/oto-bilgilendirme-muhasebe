@@ -69,6 +69,43 @@ Giriş bilgisi Windows'un şifreli deposunda saklanır ve otomatik yenilenir. Ho
 ### Alternatif: diğer SMTP sunucusu
 Şirket / hosting maili için **Diğer SMTP sunucusu** seçilir; hosting firmasının verdiği sunucu, port ve şifre girilir.
 
+## 2b. WhatsApp ile gönderim (isteğe bağlı)
+
+Tahakkuklar mail yerine veya mailin yanında WhatsApp ile de gönderilebilir. Bunun için Meta'nın resmi **WhatsApp Business Cloud API**'si kullanılır. Meta mesaj başına ücret alır; "Yardımcı program (Utility)" kategorisindeki mesajlar düşük fiyatlıdır.
+
+### Meta tarafında hazırlık
+1. https://business.facebook.com adresinde bir **Meta Business** hesabı açın.
+2. https://developers.facebook.com → **Uygulama oluştur** → tür olarak *İşletme* → uygulamaya **WhatsApp** ürününü ekleyin.
+3. **Telefon numarası ekleyin.** Ofisin sabit hattı (ör. 0352 …) kullanılabilir. Numarayı `+90 352 …` şeklinde girin ve doğrulama yöntemi olarak **Sesli arama**yı seçin. Santral menüsü varsa doğrulama sırasında kapatın. Numara normal WhatsApp'ta kayıtlı olmamalıdır.
+   Denemeler için Meta'nın verdiği ücretsiz **test numarası** da kullanılabilir. Bu numarayla sadece Meta panelinde doğrulanmış en fazla 5 numaraya mesaj gönderilir.
+4. **WhatsApp Manager → Mesaj şablonları → Şablon oluştur:**
+   - **Kategori:** *Yardımcı program (Utility)*
+   - **Ad:** `tahakkuk_bildirimi` · **Dil:** Türkçe
+   - **Başlık:** *Belge*. Tahakkuk dosyası buraya eklenir, başlık türü mutlaka belge olmalıdır.
+   - **Gövde:** programın **Ayarlar → WhatsApp** bölümündeki **Meta'ya girilecek metin** kutusundan **Kopyala** ile alıp buraya yapıştırın (aşağıdaki "Programda bağlama" adımına bakın). Varsayılan metin şudur:
+     ```
+     Sayın {{1}},
+     Tahakkuk belgeniz ektedir. İyi çalışmalar dileriz.
+     ```
+   - Her değişken için, programın metin kutusunun altında gösterdiği örnek değerleri girip onaya gönderin. Onay genellikle birkaç dakika sürer.
+5. **Süresiz erişim anahtarı (token):** business.facebook.com → *İşletme ayarları* → *Sistem kullanıcıları* → yeni bir sistem kullanıcısı ekleyin. Kullanıcıya uygulamayı ve WhatsApp hesabını atayın → **Token oluştur** → `whatsapp_business_messaging` ve `whatsapp_business_management` izinlerini işaretleyin. Uygulamanın API kurulum sayfasındaki geçici anahtar 24 saatte biter, onu kullanmayın.
+6. **Phone Number ID:** WhatsApp → *API kurulumu* sayfasında numaranın altında yazan uzun sayı. Telefon numarasının kendisi değildir.
+
+### Programda bağlama
+1. **Ayarlar → WhatsApp:** *Tahakkukları WhatsApp ile de gönder* kutusunu işaretleyin.
+2. **Phone Number ID**, **erişim anahtarı**, **şablon adı** (`tahakkuk_bildirimi`) ve **dil kodu** (`tr`) alanlarını doldurun.
+3. **Şablon metni:** mesajı mail şablonundaki gibi yazın. Firma adı, tarih gibi alanları **Alan ekle** düğmeleriyle ekleyin, mavi etiket olarak görünürler. Varsa altbilgiyi de yazın. Sağdaki önizleme, mesajın örnek bir mükellefe nasıl görüneceğini gösterir.
+4. Altta oluşan **Meta'ya girilecek metin** kutusundaki `{{1}}`, `{{2}}`'li metni **Kopyala** ile alıp Meta'daki şablonun gövdesine yapıştırın. Program, mesaj gönderirken değişkenleri bu sırayla doldurur. Metni sonradan programda değiştirirseniz Meta'daki şablonu da aynı şekilde güncelleyip yeniden onaya gönderin, çünkü mesaj Meta'da onaylı olan metinle gider.
+5. **Ayarları kaydet** → sayfanın altındaki **WhatsApp testi** ile kendi numaranıza test mesajı gönderin.
+
+Erişim anahtarı ayar dosyasına yazılmaz, bilgisayarın şifreli kasasında saklanır.
+
+### Bilinmesi gerekenler
+- Mükellefin **Telefon** alanındaki tüm numaralara gönderilir. Ülke kodu yazılmamış numaralar Türkiye numarası kabul edilir (`0532 …` → `+90 532 …`).
+- **Her dosya ayrı bir mesajla** gider. Mesajı WhatsApp'ın belge olarak kabul ettiği türler (PDF, Word, Excel, PowerPoint, TXT) ve en fazla 100 MB'lık dosyalar için gönderebilirsiniz.
+- Programdaki **"Gönderildi"** bilgisi, mesajın Meta'ya iletildiğini gösterir. Numara WhatsApp kullanmıyorsa mesaj alıcıya ulaşmaz ve program bunu göremez.
+- WhatsApp kurallarına göre mükelleflerin bu numaradan mesaj almayı kabul etmiş olması gerekir. Tahakkuklar kişisel veri içerdiği ve Meta üzerinden gönderildiği için KVKK aydınlatma metninizi buna göre güncelleyin.
+
 ## 3. İlk ayarlar
 
 1. **Ayarlar → Zirvedata klasörü:** **Gözat…** ile `zirvenet\zirvedata` klasörünü seçin (ör. `Z:\zirvenet\zirvedata`). Kaydedince klasör kontrol edilir ve kaç kişi klasörü bulunduğu gösterilir.
@@ -79,16 +116,19 @@ Giriş bilgisi Windows'un şifreli deposunda saklanır ve otomatik yenilenir. Ho
    | Firma Ünvanı | Vergi No | TC Kimlik No | Telefon | Mail Adresi |
    |---|---|---|---|---|
 
-   - Birden fazla mail adresi `;` ile ayrılır.
+   - Birden fazla mail adresi veya telefon `;` ile ayrılır.
    - Firma ünvanı, Zirvedata'daki kişi klasörünün adıyla eşleştirilir. Büyük/küçük harf, Türkçe karakter ve "LTD. ŞTİ." / "Limited Şirketi" gibi yazım farkları önemsenmez.
    - Önizlemede yeni, güncellenecek ve hatalı satırlar gösterilir. **Onayla ve kaydet** demeden hiçbir şey değişmez.
 
 ## 4. Günlük kullanım
 
 1. **Gönderim** sayfasında tarih aralığını seçip **Tara**'ya tıklayın.
+   WhatsApp açıksa tabloda her mükellef için **Mail** ve **WhatsApp** kutuları bulunur, biri ya da ikisi birden işaretlenebilir. Tablo başlığındaki **Tümü: Mail · WhatsApp · İkisi** ile hepsi bir kerede değiştirilebilir.
+   - Varsayılan olarak mükellefe en son hangi kanaldan gönderildiyse o seçili gelir. Hiç gönderim yapılmamışsa mail adresi varsa Mail, yoksa WhatsApp seçili gelir.
+   - "Daha önce gönderildi" bilgisi her kanal için ayrı tutulur. Mail ile gitmiş bir dosya, iki kanal birden seçildiğinde sadece WhatsApp'tan gider.
 2. Önizleme tablosunu kontrol edin:
    - ✅ **Hazır:** gönderilecek
-   - ⚠️ **Mail adresi yok:** mükellef kaydına mail ekleyin
+   - ⚠️ **Mail adresi yok / Telefon yok:** mükellef kaydına mail adresi veya telefon ekleyin
    - ❌ **Eşleşmedi:** klasör hiçbir mükellefle eşleşmedi. **Eşleşmeyen Klasörler** sayfasından bağlayın.
    - ↺ **Daha önce gönderildi:** bu dosyalar önceden gönderilmiş. Varsayılan olarak seçili gelmez, isterseniz işaretleyip tekrar gönderebilirsiniz.
 3. Gönderilecek dosyaları işaretleyip **Seçilenleri gönder**. Her mükellefe tüm dosyaları tek mailde gider. Ekler 20 MB'ı aşarsa otomatik olarak birden fazla maile bölünür.
@@ -109,6 +149,9 @@ Kişisel hesaplarda günlük gönderim limiti vardır (Gmail yaklaşık 500, Hot
 | "Hotmail hesabı bağlı değil veya oturum süresi doldu" | Ayarlar → **Hesabı bağla**. |
 | Hotmail: "Mail sunucusu girişi reddetti" | Outlook.com'da *Ayarlar → Posta → Eşitle (POP ve IMAP)* bölümünde cihaz/uygulama erişimine izin verildiğini kontrol edin. Ardından hesabı tekrar bağlayın. |
 | Bir mükellefin klasörü sürekli "Eşleşmedi" | Eşleşmeyen Klasörler sayfasından elle bağlayın. Bağlantı kalıcıdır. |
+| WhatsApp: "[190] … token" | Erişim anahtarının süresi dolmuş veya geçersiz. Süresiz sistem kullanıcısı anahtarı oluşturup Ayarlar'a girin. |
+| WhatsApp: "[132001]" veya "[132000]" | Şablon adı/dili yanlış, şablon henüz onaylanmamış ya da şablon değişkeni sayısı ayarlardakiyle uyuşmuyor. |
+| WhatsApp: "[131030]" | Meta'nın test numarası kullanılıyor ve alıcı numara Meta panelinde doğrulanmamış. |
 | Hata ayrıntısı gerekiyor | Kayıt dosyası: `%APPDATA%\TahakkukMail\logs\app.log` |
 
 ---

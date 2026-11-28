@@ -1,32 +1,91 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Ayarlar</h1>
-{% if saved %}<p class="ok">Ayarlar kaydedildi.</p>{% endif %}
+<div class="set-title">
+  <div>
+    <h1>Ayarlar</h1>
+    <p class="muted">Programın klasörleri, gönderim hesapları ve mesaj şablonları.</p>
+  </div>
+  <span class="muted set-datadir">Veriler: <code>{{ data_dir }}</code></span>
+</div>
 {% if password_error %}<div class="alert err">{{ password_error }}</div>{% endif %}
 
 <form method="post" action="/ayarlar" id="settings-form">
-<div class="card">
-  <h2>Klasörler</h2>
+<div class="set-layout">
+  <aside class="set-nav" aria-label="Ayar bölümleri">
+    <div class="set-progress">
+      <div class="set-progress-label">Kurulum durumu</div>
+      <div class="set-progress-row">
+        <div class="progress"><div style="width: {{ (progress[0] * 100 / progress[1]) if progress[1] else 0 }}%; background: var(--ok)"></div></div>
+        <b>{{ progress[0] }} / {{ progress[1] }}</b>
+      </div>
+    </div>
+    <button type="button" class="set-nav-btn" data-section="klasor">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <span class="grow">Klasörler</span>{% if status.klasor %}<span class="set-dot ok" title="Tamam"></span><span class="sr-only">Tamam</span>{% else %}<span class="set-tag warn">Eksik</span>{% endif %}
+    </button>
+    <button type="button" class="set-nav-btn" data-section="mail">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+      <span class="grow">Mail hesabı</span>{% if status.mail %}<span class="set-dot ok" title="Tamam"></span><span class="sr-only">Tamam</span>{% else %}<span class="set-tag warn">Eksik</span>{% endif %}
+    </button>
+    <button type="button" class="set-nav-btn" data-section="sablon">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>
+      <span class="grow">Mail şablonu</span>{% if status.sablon %}<span class="set-dot ok" title="Tamam"></span><span class="sr-only">Tamam</span>{% else %}<span class="set-tag warn">Eksik</span>{% endif %}
+    </button>
+    <button type="button" class="set-nav-btn" data-section="whatsapp">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/></svg>
+      <span class="grow">WhatsApp</span>
+      {% if status.whatsapp is none %}<span class="set-tag">Kapalı</span>
+      {% elif status.whatsapp %}<span class="set-dot ok" title="Tamam"></span><span class="sr-only">Tamam</span>
+      {% else %}<span class="set-tag warn">{{ 'Token eksik' if cfg.wa_phone_number_id else 'Eksik' }}</span>{% endif %}
+    </button>
+    <button type="button" class="set-nav-btn" data-section="gonderim">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l2.5 2.5"/><circle cx="12" cy="12" r="9"/></svg>
+      <span class="grow">Gönderim hızı</span>
+    </button>
+  </aside>
+
+  <div class="set-content">
+
+<section class="card set-section" data-section="klasor" aria-labelledby="h-klasor">
+  <div class="set-head"><h2 id="h-klasor">Klasörler</h2><p class="muted">Tahakkuk dosyalarının aranacağı yer.</p></div>
   <div class="field">
     <label for="zirvedata_path">Zirvedata klasörü</label>
     <div class="row" style="flex-wrap:nowrap">
       <input class="wide" type="text" id="zirvedata_path" name="zirvedata_path" value="{{ cfg.zirvedata_path }}" placeholder="Z:\zirvenet\zirvedata">
       <button type="button" class="secondary" hx-post="/ayarlar/klasor-sec" hx-swap="none"
-              hx-on::after-request="if(event.detail.xhr.responseText) document.getElementById('zirvedata_path').value = event.detail.xhr.responseText">Gözat…</button>
+              hx-on::after-request="if(event.detail.xhr.responseText) { const i = document.getElementById('zirvedata_path'); i.value = event.detail.xhr.responseText; i.dispatchEvent(new Event('input', {bubbles: true})); }">Gözat…</button>
     </div>
     <small>Altında kişi adlarıyla klasörler bulunan klasör (ör. <code>AHMET_YILMAZ</code>).</small>
-    {% if folder_info %}<div style="margin-top:6px">{{ folder_info }}</div>{% endif %}
+    {% if folder_ok %}<div class="status-box ok"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>{{ folder_info }}</span></div>
+    {% elif folder_ok is false %}<div class="status-box err"><span>{{ folder_info }}</span></div>{% endif %}
   </div>
   <div class="field">
-    <label for="tahakkuk_paths">Tahakkuk klasörleri</label>
-    <textarea id="tahakkuk_paths" name="tahakkuk_paths" style="min-height:70px">{{ cfg.tahakkuk_paths|join('\n') }}</textarea>
-    <small>Her satıra bir klasör yolu, kişi klasörüne göre yazılır. Hepsi taranır, alt klasörleri dahil. Büyük/küçük harf ve Türkçe karakter farkı önemsizdir.</small>
+    <label for="path-new">Taranacak tahakkuk klasörleri</label>
+    <small style="margin:0 0 6px">Her kişi klasörünün içinde bu yollar taranır, alt klasörleri dahil. Büyük/küçük harf ve Türkçe karakter farkı önemsizdir.</small>
+    <ul class="path-list" id="path-list"></ul>
+    <div class="row" style="flex-wrap:nowrap">
+      <input class="wide" type="text" id="path-new" placeholder="Yeni yol ekle, ör. DOKÜMANLAR/SGK" data-no-dirty>
+      <button type="button" class="secondary" id="path-add">+ Ekle</button>
+    </div>
+    <textarea id="tahakkuk_paths" name="tahakkuk_paths" hidden>{{ cfg.tahakkuk_paths|join('\n') }}</textarea>
   </div>
-  <p class="muted" style="margin:0">Uygulama verileri: <code>{{ data_dir }}</code></p>
-</div>
+</section>
 
-<div class="card">
-  <h2>Mail hesabı</h2>
+<section class="card set-section" data-section="mail" aria-labelledby="h-mail">
+  <div class="set-head"><h2 id="h-mail">Mail hesabı</h2><p class="muted">Tahakkuklar bu hesaptan gönderilir.</p></div>
+  <fieldset class="mode-cards">
+    <legend class="sr-only">Gönderim yöntemi</legend>
+    <label class="mode-card"><input type="radio" name="mail_mode" value="gmail" {{ 'checked' if cfg.mail_mode == 'gmail' }} onchange="toggleMode()">
+      <span class="mode-title"><b>Gmail</b><span class="badge b-ok">Önerilen</span></span>
+      <span class="muted">Uygulama şifresiyle, en kolay kurulum.</span></label>
+    <label class="mode-card"><input type="radio" name="mail_mode" value="hotmail" {{ 'checked' if cfg.mail_mode == 'hotmail' }} onchange="toggleMode()">
+      <span class="mode-title"><b>Hotmail / Outlook</b></span>
+      <span class="muted">Microsoft girişi, Azure kaydı gerekir.</span></label>
+    <label class="mode-card"><input type="radio" name="mail_mode" value="smtp" {{ 'checked' if cfg.mail_mode == 'smtp' }} onchange="toggleMode()">
+      <span class="mode-title"><b>Diğer SMTP</b></span>
+      <span class="muted">Şirket veya hosting maili.</span></label>
+  </fieldset>
+
   <div class="grid2">
     <div class="field">
       <label for="sender_email">Gönderen mail adresi</label>
@@ -38,24 +97,25 @@
       <small>Alıcının gelen kutusunda görünen ad.</small>
     </div>
   </div>
-  <div class="field">
-    <label>Gönderim yöntemi</label>
-    <label style="font-weight:400"><input type="radio" name="mail_mode" value="gmail" {{ 'checked' if cfg.mail_mode == 'gmail' }} onchange="toggleMode()"> Gmail</label>
-    <label style="font-weight:400"><input type="radio" name="mail_mode" value="hotmail" {{ 'checked' if cfg.mail_mode == 'hotmail' }} onchange="toggleMode()"> Hotmail / Outlook.com (Microsoft girişi, Azure kaydı gerekir)</label>
-    <label style="font-weight:400"><input type="radio" name="mail_mode" value="smtp" {{ 'checked' if cfg.mail_mode == 'smtp' }} onchange="toggleMode()"> Diğer SMTP sunucusu (şirket / hosting maili)</label>
-  </div>
 
   <div id="mode-gmail">
     <div class="field">
       <label for="gmail_password">Gmail uygulama şifresi
         {% if cfg.mail_mode == 'gmail' and has_password %}<span class="badge b-ok">kayıtlı</span>{% endif %}</label>
-      <input type="password" id="gmail_password" name="gmail_password" autocomplete="new-password" style="width:280px"
-             placeholder="{{ 'Değiştirmek için yeni şifreyi girin' if cfg.mail_mode == 'gmail' and has_password else 'abcd efgh ijkl mnop' }}">
-      <small style="display:block;margin-top:4px">
-        Google hesabınızın normal şifresi değil, 16 harfli <b>uygulama şifresi</b>.
-        Oluşturmak için: 2 Adımlı Doğrulamayı açın → <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> → ad olarak "Tahakkuk Mail" yazıp Oluştur.
+      <div class="row" style="flex-wrap:nowrap">
+        <input type="password" id="gmail_password" name="gmail_password" autocomplete="new-password" style="width:300px;max-width:100%"
+               placeholder="{{ 'Değiştirmek için yeni şifreyi girin' if cfg.mail_mode == 'gmail' and has_password else 'abcd efgh ijkl mnop' }}">
+        <button type="button" class="secondary pw-toggle" data-for="gmail_password">Göster</button>
+      </div>
+      <details class="help">
+        <summary>Uygulama şifresi nasıl alınır?</summary>
+        <ol>
+          <li>Google hesabınızda 2 Adımlı Doğrulamayı açın.</li>
+          <li><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> sayfasında ad olarak "Tahakkuk Mail" yazıp Oluştur'a basın.</li>
+          <li>Gösterilen 16 harfli şifreyi buraya yapıştırın. Google hesabınızın normal şifresi çalışmaz.</li>
+        </ol>
         Şifre bu bilgisayarın şifreli kasasında saklanır.
-      </small>
+      </details>
     </div>
   </div>
 
@@ -63,15 +123,32 @@
     <div class="field">
       <label for="azure_client_id">Azure uygulama kimliği (Client ID)</label>
       <input class="wide" type="text" id="azure_client_id" name="azure_client_id" value="{{ cfg.azure_client_id }}" placeholder="00000000-0000-0000-0000-000000000000">
-      <small>Nasıl alınacağı KURULUM.md dosyasında anlatılıyor.</small>
     </div>
+    {% if cfg.mail_mode == 'hotmail' %}
+    <div class="field">
+      {% if connected %}
+        <div class="row" style="align-items:center">
+          <span class="status-box ok" style="margin:0"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Hotmail hesabı bağlı ({{ cfg.sender_email }}).</span>
+          <button type="button" class="secondary" hx-post="/ayarlar/hesap-kaldir" hx-swap="none" hx-on::after-request="location.reload()">Bağlantıyı kaldır</button>
+        </div>
+      {% elif not cfg.azure_client_id or not cfg.sender_email %}
+        <div class="alert warn" style="margin:0">Önce gönderen mail adresini ve Azure Client ID'yi girip ayarları kaydedin.</div>
+      {% else %}
+        <div class="row" style="align-items:center">
+          <span class="status-box warn" style="margin:0">Hesap henüz bağlı değil</span>
+          <button type="button" class="secondary" hx-post="/ayarlar/hesap-bagla" hx-target="#oauth-box" hx-swap="outerHTML">Hesabı bağla</button>
+        </div>
+      {% endif %}
+      <div id="oauth-box"></div>
+    </div>
+    {% endif %}
   </div>
 
   <div id="mode-smtp">
     <div class="grid2">
       <div class="field">
         <label for="smtp_host">SMTP sunucusu</label>
-        <input class="wide" type="text" id="smtp_host" name="smtp_host" value="{{ cfg.smtp_host }}" placeholder="smtp.gmail.com">
+        <input class="wide" type="text" id="smtp_host" name="smtp_host" value="{{ cfg.smtp_host }}" placeholder="mail.sirketiniz.com">
       </div>
       <div class="field row" style="align-items:flex-start">
         <div><label for="smtp_port">Port</label><input type="number" id="smtp_port" name="smtp_port" value="{{ cfg.smtp_port }}" style="width:90px"></div>
@@ -86,20 +163,38 @@
     <div class="field">
       <label for="smtp_password">SMTP şifresi
         {% if cfg.mail_mode == 'smtp' and has_password %}<span class="badge b-ok">kayıtlı</span>{% endif %}</label>
-      <input type="password" id="smtp_password" name="smtp_password" autocomplete="new-password" style="width:280px"
-             placeholder="{{ 'Değiştirmek için yeni şifreyi girin' if cfg.mail_mode == 'smtp' and has_password else '' }}">
-      <small style="display:block;margin-top:4px">Güvenlik için şifre sunucuya bağlı saklanır; sunucu veya port değiştirilirse şifreyi yeniden girin.</small>
+      <div class="row" style="flex-wrap:nowrap">
+        <input type="password" id="smtp_password" name="smtp_password" autocomplete="new-password" style="width:300px;max-width:100%"
+               placeholder="{{ 'Değiştirmek için yeni şifreyi girin' if cfg.mail_mode == 'smtp' and has_password else '' }}">
+        <button type="button" class="secondary pw-toggle" data-for="smtp_password">Göster</button>
+      </div>
+      <small>Güvenlik için şifre sunucuya bağlı saklanır; sunucu veya port değiştirilirse şifreyi yeniden girin.</small>
     </div>
   </div>
-</div>
 
-<div class="card">
-  <div class="card-head">
-    <div>
-      <h2>Mail şablonu</h2>
-      <p class="muted">Mükelleflere gidecek mailin konusu ve içeriği. Önizleme, mailin örnek bir mükellefe nasıl görüneceğini gösterir.</p>
+  <div class="set-sub">
+    <h3>Bağlantıyı dene</h3>
+    {% if cfg.mail_mode in ('gmail', 'smtp') and not has_password %}
+      <div class="alert warn">Şifre henüz kaydedilmedi. Şifre alanını doldurup <b>Ayarları kaydet</b>'e basın.</div>
+    {% endif %}
+    <div class="row">
+      <input type="email" id="alici" name="alici" aria-label="Test maili alıcısı" placeholder="{{ cfg.sender_email or 'ornek@mail.com' }}" data-no-dirty data-enter="#test-mail-btn">
+      <button type="button" class="secondary" id="test-mail-btn" hx-post="/ayarlar/test-mail" hx-include="#alici" hx-params="alici"
+              hx-target="#test-result" hx-indicator="#test-ind">Test maili gönder</button>
+      <span id="test-ind" class="htmx-indicator muted">Gönderiliyor…</span>
     </div>
-    <button type="button" class="link-btn" id="tpl-reset">Varsayılan şablona dön</button>
+    <small class="muted">Test, kaydedilmiş ayarlarla yapılır.</small>
+    <div id="test-result" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<section class="card set-section" data-section="sablon" aria-labelledby="h-sablon">
+  <div class="card-head">
+    <div class="set-head" style="margin:0">
+      <h2 id="h-sablon">Mail şablonu</h2>
+      <p class="muted">Mükelleflere giden mailin konusu ve içeriği. Önizleme, mailin örnek bir mükellefe nasıl görüneceğini gösterir.</p>
+    </div>
+    <button type="button" class="secondary" id="tpl-reset">Varsayılana dön</button>
   </div>
 
   <div class="tpl-layout">
@@ -214,58 +309,158 @@
       </div>
     </div>
   </div>
-</div>
+</section>
 
-<div class="card">
-  <h2>Gönderim</h2>
-  <div class="grid2">
-    <div class="field">
-      <label for="send_delay_sec">Mailler arası bekleme (saniye)</label>
-      <input type="number" step="0.5" min="0" id="send_delay_sec" name="send_delay_sec" value="{{ cfg.send_delay_sec }}">
-      <small>Mail sağlayıcısının toplu gönderim korumasına takılmamak için.</small>
+<section class="card set-section" data-section="whatsapp" aria-labelledby="h-wa">
+  <div class="card-head">
+    <div class="set-head" style="margin:0">
+      <h2 id="h-wa">WhatsApp ile gönderim</h2>
+      <p class="muted">Meta Business hesabı, WhatsApp'a bağlanmış bir numara ve Meta'nın onayladığı bir mesaj şablonu gerekir.</p>
     </div>
+    <label class="switch">
+      <span class="switch-text" id="wa-state">{{ 'Açık' if cfg.whatsapp_enabled else 'Kapalı' }}</span>
+      <input type="checkbox" role="switch" name="whatsapp_enabled" value="1" id="whatsapp_enabled"
+             aria-label="WhatsApp ile gönderim" {{ 'checked' if cfg.whatsapp_enabled }} onchange="toggleWa()">
+    </label>
+  </div>
+  <div id="wa-off" class="empty-box">WhatsApp kapalı. Açtığınızda gönderim sayfasında her mükellef için Mail veya WhatsApp seçebilirsiniz.</div>
+  <div id="wa-fields">
+    <div class="step"><span class="step-no">1</span><h3>Bağlantı</h3></div>
+    <div class="grid2">
+      <div class="field">
+        <label for="wa_phone_number_id">Telefon numarası kimliği (Phone Number ID)</label>
+        <input class="wide" type="text" inputmode="numeric" id="wa_phone_number_id" name="wa_phone_number_id" value="{{ cfg.wa_phone_number_id }}" placeholder="123456789012345">
+        <small>WhatsApp Manager → API kurulumu sayfasında, numaranın altında yazar. Telefon numarasının kendisi değildir.</small>
+      </div>
+      <div class="field">
+        <label for="wa_token">Erişim anahtarı (token)
+          {% if has_wa_token %}<span class="badge b-ok">kayıtlı</span>{% else %}<span class="badge b-warn">girilmedi</span>{% endif %}</label>
+        <div class="row" style="flex-wrap:nowrap">
+          <input class="wide" type="password" id="wa_token" name="wa_token" autocomplete="new-password"
+                 placeholder="{{ 'Değiştirmek için yeni anahtarı girin' if has_wa_token else 'EAAG…' }}">
+          <button type="button" class="secondary pw-toggle" data-for="wa_token">Göster</button>
+        </div>
+        <small>Süresiz "sistem kullanıcısı" anahtarı kullanın; geçici anahtar 24 saatte biter. Bu bilgisayarın şifreli kasasında saklanır.</small>
+      </div>
+    </div>
+    {% if cfg.whatsapp_enabled %}
     <div class="field">
-      <label for="max_mail_mb">Mail başına en fazla ek boyutu (MB)</label>
-      <input type="number" step="1" min="1" max="25" id="max_mail_mb" name="max_mail_mb" value="{{ cfg.max_mail_mb }}">
+      <label for="wa_test_phone">Bağlantıyı dene</label>
+      {% if not has_wa_token or not cfg.wa_phone_number_id %}
+        <div class="alert warn">Phone Number ID ve erişim anahtarını girip <b>Ayarları kaydet</b>'e basın.</div>
+      {% endif %}
+      <div class="row">
+        <input type="tel" id="wa_test_phone" name="telefon" placeholder="0532 123 45 67" data-no-dirty data-enter="#test-wa-btn">
+        <button type="button" class="secondary" id="test-wa-btn" hx-post="/ayarlar/test-whatsapp" hx-include="#wa_test_phone" hx-params="telefon"
+                hx-target="#wa-test-result" hx-indicator="#wa-test-ind">Test mesajı gönder</button>
+        <span id="wa-test-ind" class="htmx-indicator muted">Gönderiliyor…</span>
+      </div>
+      <small>Şablon, örnek değerler ve küçük bir örnek PDF ile gönderilir. Meta'nın test numarasını kullanıyorsanız alıcı numarayı önce Meta panelinde doğrulamanız gerekir.</small>
+      <div id="wa-test-result" style="margin-top:10px"></div>
+    </div>
+    {% endif %}
+
+    <div class="set-sub">
+      <div class="step"><span class="step-no">2</span><h3>Mesaj şablonu</h3></div>
+    <div class="tpl-layout">
+      <div class="tpl-edit">
+        <div class="field row" style="align-items:flex-start">
+          <div><label for="wa_template_name">Şablon adı</label>
+            <input type="text" id="wa_template_name" name="wa_template_name" value="{{ cfg.wa_template_name }}" style="width:220px"></div>
+          <div><label for="wa_template_lang">Dil kodu</label>
+            <input type="text" id="wa_template_lang" name="wa_template_lang" value="{{ cfg.wa_template_lang }}" style="width:80px"></div>
+        </div>
+        <div class="field">
+          <label id="wa-body-label">Şablon metni (gövde)</label>
+          <div class="editor">
+            <div id="wa-body-editor" class="editor-area wa-editor" contenteditable="true" role="textbox" aria-multiline="true"
+                 aria-labelledby="wa-body-label" spellcheck="true">{{ wa_body }}</div>
+            <div class="chips editor-chips" aria-label="Şablon metnine alan ekle">
+              <span class="chips-label">Alan ekle:</span>
+              {% for key, label in wa_insertable_fields.items() %}
+              <button type="button" class="chip" data-wa-ph="{{ key }}">+ {{ label }}</button>
+              {% endfor %}
+            </div>
+          </div>
+          <input type="hidden" name="wa_template_body" id="wa_template_body">
+          <small>Mavi etiketler gönderimde her mükellefin kendi bilgileriyle değiştirilir. <code>*kalın*</code>, <code>_italik_</code>, <code>~üstü çizili~</code> WhatsApp'taki gibi gösterilir.</small>
+        </div>
+        <div class="field">
+          <label for="wa_template_footer">Altbilgi (isteğe bağlı)</label>
+          <input class="wide" type="text" id="wa_template_footer" name="wa_template_footer" maxlength="60" value="{{ cfg.wa_template_footer }}" placeholder="Ör. ofis adı">
+        </div>
+        <div class="field">
+          <div class="card-head" style="margin-bottom:4px">
+            <label for="wa-meta-text" style="margin:0">Meta'ya girilecek metin</label>
+            <button type="button" class="link-btn" id="wa-meta-copy">Kopyala</button>
+          </div>
+          <textarea id="wa-meta-text" class="wa-meta" readonly></textarea>
+          <div id="wa-meta-samples" class="wa-sub"></div>
+          <small>Meta'da şablon oluştururken gövdeye bu metni yapıştırın, örnek değerleri de yukarıdaki gibi girin. Şablonu burada değiştirirseniz Meta'daki şablonu da aynı şekilde güncelleyip yeniden onaya göndermeniz gerekir; mesaj Meta'da onaylı olan metinle gider.</small>
+        </div>
+        <p class="muted" style="margin:0">Şablonun başlığı <b>Belge</b> türünde olmalı; tahakkuk dosyası oraya eklenir. Her dosya ayrı mesajla gider.</p>
+      </div>
+
+      <div class="tpl-preview" aria-label="WhatsApp mesajı önizlemesi">
+        <div class="preview-title">Önizleme <span class="muted">· örnek mükellef</span></div>
+        <div class="wa-mock">
+          <div class="wa-head">
+            <span class="avatar" aria-hidden="true">{{ (cfg.sender_name or 'T')[:1]|upper }}</span>
+            <div>
+              <div><b>{{ cfg.sender_name or 'Ofisiniz' }}</b></div>
+              <div class="wa-sub">İşletme hesabı</div>
+            </div>
+          </div>
+          <div class="wa-chat">
+            <div class="wa-bubble">
+              <div class="wa-doc">
+                <span class="wa-doc-icon" aria-hidden="true">PDF</span>
+                <div class="wa-doc-name">
+                  <div id="wa-pv-file">ornek_kdv_tahakkuk.pdf</div>
+                  <div class="wa-sub">1 sayfa · 84 KB · PDF</div>
+                </div>
+              </div>
+              <div class="wa-text" id="wa-pv-body"></div>
+              <div class="wa-footer" id="wa-pv-footer"></div>
+              <div class="wa-time">14:32</div>
+            </div>
+          </div>
+        </div>
+        <div id="wa-pv-warn" class="alert warn" style="margin-top:10px" hidden></div>
+      </div>
+    </div>
+    </div>
+  </div>
+</section>
+
+<section class="card set-section" data-section="gonderim" aria-labelledby="h-gonderim">
+  <div class="set-head"><h2 id="h-gonderim">Gönderim hızı</h2><p class="muted">Mail sağlayıcısının toplu gönderim korumasına takılmamak için.</p></div>
+  <div class="grid2">
+    <div class="field tile">
+      <label for="send_delay_sec">Mailler arası bekleme</label>
+      <div class="row" style="align-items:center;gap:8px"><input type="number" step="0.5" min="0" id="send_delay_sec" name="send_delay_sec" value="{{ cfg.send_delay_sec }}"><span>saniye</span></div>
+      <small id="delay-hint" data-count="{{ mukellef_count or 100 }}" data-real="{{ 1 if mukellef_count else 0 }}"></small>
+    </div>
+    <div class="field tile">
+      <label for="max_mail_mb">Mail başına en fazla ek</label>
+      <div class="row" style="align-items:center;gap:8px"><input type="number" step="1" min="1" max="25" id="max_mail_mb" name="max_mail_mb" value="{{ cfg.max_mail_mb }}"><span>MB</span></div>
       <small>Aşılırsa ekler birden fazla maile bölünür.</small>
     </div>
   </div>
+</section>
+
+  </div>
 </div>
+
 <div class="save-bar">
+  <span id="dirty-note" class="dirty-note" hidden><span class="set-dot warn"></span>Kaydedilmemiş değişiklikler var</span>
+  {% if saved and not password_error %}<span id="saved-note" class="saved-note"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Ayarlar kaydedildi</span>{% endif %}
+  <button type="button" class="secondary" id="discard-btn" hidden>Vazgeç</button>
   <button type="submit">Ayarları kaydet</button>
-  <span id="dirty-note" class="muted" hidden>Kaydedilmemiş değişiklikler var</span>
 </div>
 <template id="default-subject">{{ default_subject }}</template>
 <template id="default-body">{{ default_body_html|safe }}</template>
 </form>
-
-<div class="card">
-  <h2>Mail testi</h2>
-  {% if cfg.mail_mode in ('gmail', 'smtp') and not has_password %}
-    <div class="alert warn">Şifre henüz kaydedilmedi. Yukarıdaki şifre alanını doldurup <b>Ayarları kaydet</b>'e basın.</div>
-  {% endif %}
-  {% if cfg.mail_mode == 'hotmail' %}
-    {% if connected %}
-      <p class="ok">Hotmail hesabı bağlı ({{ cfg.sender_email }}).</p>
-      <form method="post" action="/ayarlar/hesap-kaldir" style="margin-bottom:12px"><button class="secondary" type="submit">Bağlantıyı kaldır</button></form>
-    {% elif not cfg.azure_client_id or not cfg.sender_email %}
-      <div class="alert warn">Önce gönderen mail adresini ve Azure Client ID'yi girip ayarları kaydedin.</div>
-    {% else %}
-      <p>Hotmail hesabı henüz bağlı değil.</p>
-      <button hx-post="/ayarlar/hesap-bagla" hx-target="#oauth-box" hx-swap="outerHTML" style="margin-bottom:12px">Hesabı bağla</button>
-    {% endif %}
-    <div id="oauth-box"></div>
-  {% endif %}
-  <form hx-post="/ayarlar/test-mail" hx-target="#test-result" hx-indicator="#test-ind" class="row">
-    <div>
-      <label for="alici">Test maili alıcısı</label>
-      <input type="email" id="alici" name="alici" placeholder="{{ cfg.sender_email or 'ornek@mail.com' }}">
-    </div>
-    <button type="submit" class="secondary">Test maili gönder</button>
-    <span id="test-ind" class="htmx-indicator muted">Gönderiliyor…</span>
-  </form>
-  <div id="test-result" style="margin-top:12px"></div>
-</div>
 
 <script>
   function toggleMode() {
@@ -274,8 +469,248 @@
     for (const m of ['gmail', 'hotmail', 'smtp']) {
       document.getElementById('mode-' + m).style.display = mode === m ? '' : 'none';
     }
+    document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('selected', c.querySelector('input').checked));
   }
   toggleMode();
+
+  function toggleWa() {
+    const on = document.getElementById('whatsapp_enabled').checked;
+    document.getElementById('wa-fields').style.display = on ? '' : 'none';
+    document.getElementById('wa-off').style.display = on ? 'none' : '';
+    document.getElementById('wa-state').textContent = on ? 'Açık' : 'Kapalı';
+  }
+  toggleWa();
+
+  // Bölümler: sol menüden biri gösterilir; seçim adres çubuğunda (#mail) tutulur
+  (function () {
+    const SECTIONS = [...document.querySelectorAll('.set-section')].map(s => s.dataset.section);
+    function show(name, focus) {
+      if (!SECTIONS.includes(name)) name = SECTIONS[0];
+      document.querySelectorAll('.set-section').forEach(s => s.hidden = s.dataset.section !== name);
+      document.querySelectorAll('.set-nav-btn').forEach(b => {
+        const on = b.dataset.section === name;
+        b.classList.toggle('active', on);
+        if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
+      if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+      if (focus) {
+        const sec = document.querySelector('.set-section[data-section="' + name + '"]');
+        // Dar ekranda menü içeriğin üstünde: seçince içeriğe kaydır
+        if (window.matchMedia('(max-width: 800px)').matches) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+    window.showSettingsSection = show;
+    document.querySelectorAll('.set-nav-btn').forEach(b => b.addEventListener('click', () => show(b.dataset.section, true)));
+    // Gizli bölümdeki zorunlu alan boşsa tarayıcı kaydetmeyi sessizce durdurur: o bölümü aç
+    document.getElementById('settings-form').addEventListener('invalid', e => {
+      const sec = e.target.closest('.set-section');
+      if (sec && sec.hidden) { show(sec.dataset.section); setTimeout(() => e.target.focus(), 0); }
+    }, true);
+    show(location.hash.slice(1));
+  })();
+
+  // Şifre alanlarında göster / gizle
+  document.querySelectorAll('.pw-toggle').forEach(b => b.addEventListener('click', () => {
+    const input = document.getElementById(b.dataset.for);
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.textContent = show ? 'Gizle' : 'Göster';
+  }));
+
+  // Test alanında Enter, ayarları kaydetmek yerine testi başlatır
+  document.querySelectorAll('[data-enter]').forEach(input => input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); document.querySelector(input.dataset.enter).click(); }
+  }));
+
+  // Taranacak tahakkuk klasörleri: liste olarak düzenlenir, gizli metin alanına satır satır yazılır
+  (function () {
+    const area = document.getElementById('tahakkuk_paths');
+    const list = document.getElementById('path-list');
+    const input = document.getElementById('path-new');
+    let paths = area.value.split('\n').map(p => p.trim()).filter(Boolean);
+    function render() {
+      list.replaceChildren(...paths.map((p, i) => {
+        const li = document.createElement('li');
+        const code = document.createElement('code');
+        code.textContent = p.split(/[\\/]+/).filter(Boolean).join(' / ');
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'secondary';
+        del.textContent = 'Kaldır';
+        del.setAttribute('aria-label', p + ' yolunu kaldır');
+        del.addEventListener('click', () => { paths.splice(i, 1); sync(); });
+        li.append(code, del);
+        return li;
+      }));
+      if (!paths.length) {
+        const li = document.createElement('li');
+        li.className = 'muted';
+        li.textContent = 'Yol yok. Kaydederseniz varsayılan yollar kullanılır.';
+        list.append(li);
+      }
+    }
+    function sync() {
+      area.value = paths.join('\n');
+      render();
+      window.markSettingsDirty && window.markSettingsDirty();
+    }
+    function add() {
+      const p = input.value.trim();
+      if (!p) return;
+      if (!paths.some(x => x.toLocaleLowerCase('tr') === p.toLocaleLowerCase('tr'))) paths.push(p);
+      input.value = '';
+      sync();
+    }
+    document.getElementById('path-add').addEventListener('click', add);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    render();
+  })();
+
+  // Gönderim hızının pratikteki karşılığı
+  (function () {
+    const input = document.getElementById('send_delay_sec');
+    const hint = document.getElementById('delay-hint');
+    const n = +hint.dataset.count;
+    function update() {
+      const sec = Math.max(0, parseFloat(input.value) || 0) * n;
+      const text = sec < 60 ? 'bir dakikadan az' : 'yaklaşık ' + Math.round(sec / 60) + ' dakika';
+      hint.textContent = (hint.dataset.real === '1' ? n + ' aktif mükellefe' : n + ' mükellefe') + ' gönderim ' + text + ' sürer (bekleme süresine göre).';
+    }
+    input.addEventListener('input', update);
+    update();
+  })();
+
+  // WhatsApp şablonu: {firma} gibi alanlar düzenleyicide etiket olarak gösterilir. Meta'ya girilecek
+  // {{ '{{' }}1{{ '}}' }}'li metin ve önizleme bu metinden üretilir.
+  (function () {
+    const LABELS = {{ wa_param_fields|tojson }};
+    const SAMPLE = {
+      firma: 'ÖRNEK FİRMA A.Ş.',
+      baslangic: '{{ sample_start }}',
+      bitis: '{{ sample_end }}',
+      dosya_adi: 'ornek_kdv_tahakkuk.pdf',
+    };
+    const KEYS = Object.keys(LABELS).join('|');
+    const PH = new RegExp('\\{(' + KEYS + ')\\}', 'g');
+    const NUMBERED = /\{\{\s*\d+\s*\}\}/;
+    const ed = document.getElementById('wa-body-editor');
+    const hidden = document.getElementById('wa_template_body');
+    const footer = document.getElementById('wa_template_footer');
+    const out = document.getElementById('wa-pv-body');
+    const outFooter = document.getElementById('wa-pv-footer');
+    const warn = document.getElementById('wa-pv-warn');
+    const meta = document.getElementById('wa-meta-text');
+    const samples = document.getElementById('wa-meta-samples');
+    const esc = t => t.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    // WhatsApp biçimlendirmesi: *kalın* _italik_ ~üstü çizili~
+    const fmt = t => t
+      .replace(/\*([^*\n]+)\*/g, '<b>$1</b>')
+      .replace(/(^|[\s>])_([^_\n]+)_/g, '$1<i>$2</i>')
+      .replace(/~([^~\n]+)~/g, '<s>$1</s>');
+
+    function chip(key) {
+      const el = document.createElement('span');
+      el.className = 'ph';
+      el.contentEditable = 'false';
+      el.dataset.ph = key;
+      el.textContent = LABELS[key];
+      return el;
+    }
+    function chipify() {
+      const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) { PH.lastIndex = 0; if (PH.test(walker.currentNode.data)) nodes.push(walker.currentNode); }
+      nodes.forEach(node => {
+        const frag = document.createDocumentFragment();
+        let last = 0;
+        node.data.replace(PH, (m, key, i) => { frag.append(node.data.slice(last, i), chip(key)); last = i + m.length; });
+        frag.append(node.data.slice(last));
+        node.replaceWith(frag);
+      });
+    }
+    // Düzenleyicinin içeriği düz metin olarak: satır sonları korunur, etiketler {alan} olur
+    function serialize() {
+      let text = '';
+      const walk = node => {
+        node.childNodes.forEach(n => {
+          if (n.nodeType === 3) text += n.data;
+          else if (n.classList && n.classList.contains('ph')) text += '{' + n.dataset.ph + '}';
+          else if (n.nodeName === 'BR') text += '\n';
+          else {
+            const block = n.nodeName === 'DIV' || n.nodeName === 'P';
+            if (block && text && !text.endsWith('\n')) text += '\n';
+            walk(n);
+          }
+        });
+      };
+      walk(ed);
+      return text.replace(/\u00a0/g, ' ').replace(/\n+$/, '').trim();
+    }
+
+    function update() {
+      const text = serialize();
+      hidden.value = text;
+      const params = [];
+      const metaText = text.replace(PH, (m, key) => { params.push(key); return '{{ '{{' }}' + params.length + '{{ '}}' }}'; });
+      meta.value = metaText;
+      samples.textContent = params.length
+        ? 'Örnek değerler: ' + params.map((k, i) => `{{ '{{' }}${i + 1}{{ '}}' }} = ${SAMPLE[k]}`).join(' · ')
+        : '';
+      out.innerHTML = text
+        ? fmt(esc(text).replace(PH, (m, k) => '<span class="wa-var">' + esc(SAMPLE[k]) + '</span>')).replace(/\n/g, '<br>')
+        : '<span class="muted">Şablon metnini yazın.</span>';
+      outFooter.textContent = footer.value.trim();
+      outFooter.hidden = !footer.value.trim();
+
+      // Meta'nın reddettiği durumlar
+      const msgs = [];
+      if (NUMBERED.test(text)) msgs.push('Metinde numaralı değişken var. Numara yerine "Alan ekle" düğmeleriyle etiket ekleyin.');
+      if (/^\{/.test(metaText) || /\}\}[.!?,;:\s]*$/.test(metaText)) msgs.push('Meta, metnin bir alanla başlamasına veya bitmesine izin vermez; başına/sonuna metin ekleyin.');
+      warn.textContent = msgs.join(' ');
+      warn.hidden = !msgs.length;
+    }
+
+    ed.addEventListener('keydown', e => {
+      // Enter tek satır sonu eklesin (tarayıcının <div> eklemesi yerine)
+      if (e.key === 'Enter') { e.preventDefault(); document.execCommand('insertLineBreak'); }
+    });
+    ed.addEventListener('paste', e => {
+      e.preventDefault();
+      document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+    });
+    ed.addEventListener('input', () => { chipify(); update(); });
+    footer.addEventListener('input', update);
+
+    let saved = null;
+    document.addEventListener('selectionchange', () => {
+      const sel = document.getSelection();
+      if (sel.rangeCount && ed.contains(sel.anchorNode)) saved = sel.getRangeAt(0).cloneRange();
+    });
+    document.querySelectorAll('[data-wa-ph]').forEach(b => {
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => {
+        ed.focus();
+        const sel = document.getSelection();
+        if (saved) { sel.removeAllRanges(); sel.addRange(saved); }
+        if (!sel.rangeCount || !ed.contains(sel.anchorNode)) {
+          const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
+          sel.removeAllRanges(); sel.addRange(r);
+        }
+        document.execCommand('insertHTML', false, chip(b.dataset.waPh).outerHTML + '&nbsp;');
+        update();
+      });
+    });
+
+    document.getElementById('wa-meta-copy').addEventListener('click', e => {
+      const btn = e.currentTarget;
+      const done = () => { btn.textContent = 'Kopyalandı'; setTimeout(() => btn.textContent = 'Kopyala', 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(meta.value).then(done, () => { meta.select(); document.execCommand('copy'); done(); });
+      else { meta.select(); document.execCommand('copy'); done(); }
+    });
+
+    chipify();
+    update();
+  })();
 
   (function () {
     const LABELS = {{ placeholders_js|tojson }};
@@ -345,10 +780,21 @@
     function markDirty() {
       dirty = true;
       document.getElementById('dirty-note').hidden = false;
+      document.getElementById('discard-btn').hidden = false;
+      const savedNote = document.getElementById('saved-note');
+      if (savedNote) savedNote.hidden = true;
     }
     window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-    form.addEventListener('input', markDirty);
-    form.addEventListener('change', markDirty);
+    // Test alanları (test maili alıcısı, yeni klasör yolu) kaydedilecek ayar değildir
+    const fromSetting = e => !e.target.closest('[data-no-dirty]');
+    form.addEventListener('input', e => { if (fromSetting(e)) markDirty(); });
+    form.addEventListener('change', e => { if (fromSetting(e)) markDirty(); });
+    window.markSettingsDirty = markDirty;
+    document.getElementById('discard-btn').addEventListener('click', () => {
+      if (!confirm('Kaydedilmemiş değişiklikler silinsin mi?')) return;
+      dirty = false;
+      location.href = '/ayarlar' + location.hash;
+    });
 
     // Seçim, araç çubuğuna tıklayınca kaybolmasın
     let saved = null;
@@ -441,8 +887,10 @@
     form.addEventListener('submit', e => {
       const empty = !ed.innerText.trim();
       document.getElementById('body-error').hidden = !empty;
-      if (empty) { e.preventDefault(); ed.focus(); return; }
+      if (empty) { e.preventDefault(); window.showSettingsSection('sablon'); ed.focus(); return; }
       document.getElementById('body_template').value = serialize();
+      // Kaydettikten sonra aynı bölüm açık kalsın
+      form.action = '/ayarlar' + location.hash;
       dirty = false;
     });
 

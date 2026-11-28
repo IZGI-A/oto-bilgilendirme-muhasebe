@@ -6,7 +6,13 @@
   <form method="get" class="row" style="margin-bottom:16px">
     <div><label>Başlangıç</label><input type="date" name="baslangic" value="{{ baslangic }}"></div>
     <div><label>Bitiş</label><input type="date" name="bitis" value="{{ bitis }}"></div>
-    <div><label>Firma / mail</label><input type="search" name="q" value="{{ q }}"></div>
+    <div><label>Firma / alıcı</label><input type="search" name="q" value="{{ q }}"></div>
+    <div><label>Kanal</label>
+      <select name="kanal">
+        <option value="">Tümü</option>
+        {% for k, v in kanal_labels.items() %}<option value="{{ k }}" {{ 'selected' if kanal == k }}>{{ v }}</option>{% endfor %}
+      </select>
+    </div>
     <div><label>Durum</label>
       <select name="durum">
         <option value="">Tümü</option>
@@ -14,16 +20,17 @@
       </select>
     </div>
     <div><button type="submit">Filtrele</button></div>
-    <div><a class="btn secondary" href="/gecmis/disa-aktar?baslangic={{ baslangic }}&bitis={{ bitis }}&q={{ q|urlencode }}&durum={{ durum }}">Excel'e aktar</a></div>
+    <div><a class="btn secondary" href="/gecmis/disa-aktar?baslangic={{ baslangic }}&bitis={{ bitis }}&q={{ q|urlencode }}&durum={{ durum }}&kanal={{ kanal }}">Excel'e aktar</a></div>
   </form>
   <div class="table-wrap"><table>
-    <thead><tr><th>Tarih</th><th>Firma</th><th>Alıcılar</th><th>Dosyalar</th><th>Dönem</th><th>Durum</th></tr></thead>
+    <thead><tr><th>Tarih</th><th>Kanal</th><th>Firma</th><th>Alıcılar</th><th>Dosyalar</th><th>Dönem</th><th>Durum</th></tr></thead>
     <tbody>
-    {% for r, files in rows %}
+    {% for r, files, alicilar in rows %}
       <tr>
         <td>{{ (r.sent_at or r.is_tarihi)|trdate }}</td>
+        <td>{{ kanal_labels.get(r.kanal, r.kanal) }}</td>
         <td>{{ r.firma_unvani }}</td>
-        <td>{{ r.alicilar }}</td>
+        <td>{{ alicilar }}</td>
         <td>{% for f in files %}{{ f.ad }}<br>{% endfor %}</td>
         <td>{{ r.baslangic|trdate }} - {{ r.bitis|trdate }}</td>
         <td>
@@ -37,7 +44,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="6" class="muted">Bu aralıkta kayıt yok.</td></tr>
+      <tr><td colspan="7" class="muted">Bu aralıkta kayıt yok.</td></tr>
     {% endfor %}
     </tbody>
   </table></div>

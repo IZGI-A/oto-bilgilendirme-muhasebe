@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, db, excel_io, jobs, mailer, mukellef_repo, oauth, preview, richtext, scanner, settings
+from . import __version__, db, excel_io, jobs, mailer, mukellef_repo, oauth, preview, richtext, scanner, settings, whatsapp
 from .matcher import Matcher
 from .mukellef_repo import MukellefInput, ValidationError
 
@@ -112,7 +112,10 @@ def _static(name: str) -> str:
     return f"/static/{name}?v={__version__}-{stamp}"
 
 
-templates.env.filters.update(filesize=_filesize, ts=_ts, trdate=_trdate)
+KANAL_LABELS = {"mail": "Mail", "whatsapp": "WhatsApp"}
+
+templates.env.filters.update(filesize=_filesize, ts=_ts, trdate=_trdate, phone=whatsapp.display_phone)
+templates.env.globals.update(kanal_labels=KANAL_LABELS)
 templates.env.globals.update(version=__version__, static=_static)
 
 # Excel içe aktarma önizlemeleri (onaylanana kadar bellekte)
@@ -157,7 +160,7 @@ def gonderim_page(request: Request):
 def tara(request: Request, baslangic: date = Form(...), bitis: date = Form(...)):
     cfg = settings.load()
     try:
-        pv = preview.build(cfg.zirvedata_path, baslangic, bitis, cfg.tahakkuk_paths)
+        pv = preview.build(cfg.zirvedata_path, baslangic, bitis, cfg.tahakkuk_paths, cfg.whatsapp_enabled)
     except scanner.ScanError as exc:
         return render(request, "partials/error.html", message=str(exc))
     preview.store.put(pv)
@@ -192,15 +195,27 @@ def dosya_goster(preview_id: str, file_id: str):
 
 
 @app.post("/gonder", response_class=HTMLResponse)
-def gonder(request: Request, preview_id: str = Form(...), dosya: list[str] = Form(default=[])):
+def gonder(
+    request: Request,
+    preview_id: str = Form(...),
+    dosya: list[str] = Form(default=[]),
+    kanal: list[str] = Form(default=[]),
+):
     pv = preview.store.get(preview_id)
     if pv is None:
         return render(request, "partials/error.html", message="Önizlemenin süresi doldu, lütfen tekrar tarayın.")
     if jobs.runner.is_busy():
         return render(request, "partials/error.html", message="Devam eden bir gönderim var, bitmesini bekleyin.")
-    job_id = jobs.create_job(pv, set(dosya))
+    # "mükellef_id:kanal" çiftleri; önizlemede olmayan kanal (ör. sonradan kapatılan WhatsApp) yok sayılır
+    allowed = set(pv.kanallar) if settings.load().whatsapp_enabled else {"mail"}
+    secim: dict[int, set[str]] = {}
+    for item in kanal:
+        mid, _, k = item.partition(":")
+        if mid.isdigit() and k in allowed:
+            secim.setdefault(int(mid), set()).add(k)
+    job_id = jobs.create_job(pv, set(dosya), secim)
     if job_id is None:
-        return render(request, "partials/error.html", message="Gönderilecek dosya seçilmedi.")
+        return render(request, "partials/error.html", message="Gönderilecek dosya veya kanal seçilmedi.")
     jobs.runner.start(job_id)
     return render(request, "partials/job.html", job=jobs.status(job_id))
 
@@ -377,8 +392,11 @@ def eslesme_sil(klasor_norm: str = Form(...)):
 # --- Geçmiş ---
 
 
-def _history_rows(baslangic: str, bitis: str, q: str, durum: str):
+def _history_rows(baslangic: str, bitis: str, q: str, durum: str, kanal: str = ""):
     where, params = ["date(COALESCE(k.sent_at, i.created_at)) BETWEEN ? AND ?"], [baslangic, bitis]
+    if kanal:
+        where.append("k.kanal = ?")
+        params.append(kanal)
     if q.strip():
         where.append("(k.firma_unvani LIKE ? OR k.alicilar LIKE ?)")
         params += [f"%{q.strip()}%"] * 2
@@ -394,34 +412,43 @@ def _history_rows(baslangic: str, bitis: str, q: str, durum: str):
         ).fetchall()
 
 
+def _recipients_text(row) -> str:
+    items = [a.strip() for a in row["alicilar"].split(";") if a.strip()]
+    if row["kanal"] == "whatsapp":
+        items = [whatsapp.display_phone(a) for a in items]
+    return "; ".join(items)
+
+
 @app.get("/gecmis", response_class=HTMLResponse)
-def gecmis(request: Request, baslangic: str = "", bitis: str = "", q: str = "", durum: str = ""):
+def gecmis(request: Request, baslangic: str = "", bitis: str = "", q: str = "", durum: str = "", kanal: str = ""):
     today = date.today()
     baslangic = baslangic or today.replace(day=1).isoformat()
     bitis = bitis or today.isoformat()
-    rows = _history_rows(baslangic, bitis, q, durum)
+    rows = _history_rows(baslangic, bitis, q, durum, kanal)
     return render(
         request,
         "gecmis.html",
         active="gecmis",
-        rows=[(r, json.loads(r["dosyalar"])) for r in rows],
+        rows=[(r, json.loads(r["dosyalar"]), _recipients_text(r)) for r in rows],
         baslangic=baslangic,
         bitis=bitis,
         q=q,
         durum=durum,
+        kanal=kanal,
         busy=jobs.runner.is_busy(),
     )
 
 
 @app.get("/gecmis/disa-aktar")
-def gecmis_disa_aktar(baslangic: str, bitis: str, q: str = "", durum: str = ""):
-    rows = _history_rows(baslangic, bitis, q, durum)
+def gecmis_disa_aktar(baslangic: str, bitis: str, q: str = "", durum: str = "", kanal: str = ""):
+    rows = _history_rows(baslangic, bitis, q, durum, kanal)
     labels = {"gonderildi": "Gönderildi", "hata": "Hata", "bekliyor": "Bekliyor"}
     data = [
         [
             _trdate(r["sent_at"] or r["is_tarihi"]),
+            KANAL_LABELS.get(r["kanal"], r["kanal"]),
             r["firma_unvani"],
-            r["alicilar"],
+            _recipients_text(r),
             ", ".join(d["ad"] for d in json.loads(r["dosyalar"])),
             labels.get(r["durum"], r["durum"]),
             r["hata"],
@@ -429,7 +456,7 @@ def gecmis_disa_aktar(baslangic: str, bitis: str, q: str = "", durum: str = ""):
         for r in rows
     ]
     content = excel_io.export_table(
-        "Gönderim Geçmişi", ["Tarih", "Firma", "Alıcılar", "Dosyalar", "Durum", "Hata"], data
+        "Gönderim Geçmişi", ["Tarih", "Kanal", "Firma", "Alıcılar", "Dosyalar", "Durum", "Hata"], data
     )
     return Response(
         content,
@@ -441,20 +468,21 @@ def gecmis_disa_aktar(baslangic: str, bitis: str, q: str = "", durum: str = ""):
 # --- Ayarlar ---
 
 
-def _folder_check(path: str, subpaths: list[str]) -> str:
+def _folder_check(path: str, subpaths: list[str]) -> tuple[bool | None, str]:
+    """(durum, açıklama). Klasör ayarlanmamışsa durum None."""
     if not path:
-        return ""
+        return None, ""
     try:
         folders = scanner.list_person_folders(path)
     except scanner.ScanError as exc:
-        return "❌ " + str(exc)
+        return False, str(exc)
     sample = folders[:50]
     counts = [
         f"{sub}: {sum(1 for e in sample if scanner.resolve_subpath(e.path, scanner.split_subpath(sub)))}"
         for sub in subpaths
     ]
-    return (
-        f"✅ {len(folders)} kişi klasörü bulundu. Örneklenen {len(sample)} klasörde bulunan tahakkuk klasörü sayısı: "
+    return True, (
+        f"{len(folders)} kişi klasörü bulundu. Örneklenen {len(sample)} klasörde bulunan tahakkuk klasörü sayısı: "
         + ", ".join(counts)
     )
 
@@ -476,15 +504,35 @@ def _settings_ctx(request: Request, cfg: settings.Settings, **extra) -> HTMLResp
         if cfg.mail_mode == "hotmail" and cfg.azure_client_id
         else False
     )
+    has_password = mailer.has_smtp_password(cfg)
+    has_wa_token = whatsapp.has_token(cfg)
+    folder_ok, folder_info = _folder_check(cfg.zirvedata_path, cfg.tahakkuk_paths)
+    # Sol menüdeki durum göstergeleri: True tamam, False eksik, None (WhatsApp kapalı) sayılmaz
+    status = {
+        "klasor": bool(folder_ok),
+        "mail": bool(cfg.sender_email) and (connected if cfg.mail_mode == "hotmail" else has_password),
+        "sablon": bool(cfg.subject_template.strip() and richtext.html_to_text(cfg.body_template).strip()),
+        "whatsapp": (bool(cfg.wa_phone_number_id) and has_wa_token) if cfg.whatsapp_enabled else None,
+    }
+    counted = [v for v in status.values() if v is not None]
     return render(
         request,
         "ayarlar.html",
         active="ayarlar",
         cfg=cfg,
         connected=connected,
-        has_password=mailer.has_smtp_password(cfg),
+        has_password=has_password,
+        has_wa_token=has_wa_token,
+        status=status,
+        progress=(sum(counted), len(counted)),
+        mukellef_count=mukellef_repo.search("", 1, 1)[1],
+        wa_param_fields=whatsapp.PARAM_FIELDS,
+        wa_insertable_fields=whatsapp.INSERTABLE_FIELDS,
+        # Eski (numaralı) kayıtlar da etiketli gösterilir
+        wa_body=whatsapp.named_body(cfg.wa_template_body, cfg.wa_body_params),
         data_dir=str(settings.data_dir()),
-        folder_info=_folder_check(cfg.zirvedata_path, cfg.tahakkuk_paths),
+        folder_ok=folder_ok,
+        folder_info=folder_info,
         body_html=richtext.sanitize(cfg.body_template) if cfg.body_is_html else richtext.plain_to_html(cfg.body_template),
         default_subject=settings.DEFAULT_SUBJECT,
         default_body_html=richtext.plain_to_html(settings.DEFAULT_BODY),
@@ -520,6 +568,13 @@ def ayarlar_kaydet(
     body_format: str = Form("text"),
     send_delay_sec: float = Form(2.0),
     max_mail_mb: float = Form(20.0),
+    whatsapp_enabled: bool = Form(False),
+    wa_phone_number_id: str = Form(""),
+    wa_template_name: str = Form(""),
+    wa_template_lang: str = Form(""),
+    wa_token: str = Form(""),
+    wa_template_body: str = Form(settings.DEFAULT_WA_BODY),
+    wa_template_footer: str = Form(""),
 ):
     subpaths = ["/".join(scanner.split_subpath(line)) for line in tahakkuk_paths.splitlines()]
     cfg = settings.Settings(
@@ -539,6 +594,14 @@ def ayarlar_kaydet(
         body_is_html=body_format == "html",
         send_delay_sec=max(0.0, send_delay_sec),
         max_mail_mb=min(max(1.0, max_mail_mb), 25.0),
+        whatsapp_enabled=whatsapp_enabled,
+        wa_phone_number_id=mukellef_repo.digits_only(wa_phone_number_id),
+        wa_template_name=wa_template_name.strip() or settings.Settings.wa_template_name,
+        wa_template_lang=wa_template_lang.strip() or settings.Settings.wa_template_lang,
+        # {{1}}, {{2}}, ... değişkenlerine yazılacak alanlar metindeki etiketlerin sırasıdır
+        wa_body_params=whatsapp.meta_body(wa_template_body)[1],
+        wa_template_body=wa_template_body.replace("\r\n", "\n").strip(),
+        wa_template_footer=" ".join(wa_template_footer.split()),
     )
     settings.save(cfg)
     # Gmail uygulama şifresi "abcd efgh ijkl mnop" biçiminde gösterilir; boşluklar şifrenin parçası değil
@@ -553,6 +616,16 @@ def ayarlar_kaydet(
             except Exception as exc:
                 log.exception("Şifre kaydedilemedi")
                 password_error = f"Şifre kaydedilemedi: {exc}"
+    token = "".join(wa_token.split())
+    if token:
+        if not cfg.wa_phone_number_id:
+            password_error = "WhatsApp erişim anahtarı kaydedilmedi: önce Phone Number ID'yi girin."
+        else:
+            try:
+                whatsapp.set_token(cfg, token)
+            except Exception as exc:
+                log.exception("WhatsApp erişim anahtarı kaydedilemedi")
+                password_error = f"WhatsApp erişim anahtarı kaydedilemedi: {exc}"
     return _settings_ctx(request, cfg, saved=True, password_error=password_error)
 
 
@@ -631,6 +704,34 @@ def test_mail(request: Request, alici: str = Form("")):
         log.warning("Test maili gönderilemedi: %s", exc)
         return render(request, "partials/error.html", message=f"Test maili gönderilemedi: {exc}")
     return HTMLResponse(f'<p class="ok">Test maili {html.escape(to)} adresine gönderildi.</p>')
+
+
+@app.post("/ayarlar/test-whatsapp", response_class=HTMLResponse)
+def test_whatsapp(request: Request, telefon: str = Form("")):
+    cfg = settings.load()
+    to = whatsapp.normalize_phone(telefon)
+    if to is None:
+        return render(request, "partials/error.html", message="Test mesajı için geçerli bir telefon numarası girin (ör. 0532 123 45 67).")
+    today = date.today()
+    name = "ornek_tahakkuk.pdf"
+    params = whatsapp.template_params(
+        cfg,
+        firma="ÖRNEK FİRMA",
+        baslangic=today.replace(day=1).strftime("%d.%m.%Y"),
+        bitis=today.strftime("%d.%m.%Y"),
+        dosya_adi=name,
+    )
+    try:
+        with whatsapp.WhatsAppSession(cfg) as session:
+            media_id = session.upload(name, whatsapp.sample_pdf(), "application/pdf")
+            session.send_document(to, media_id, name, params)
+    except Exception as exc:
+        log.warning("WhatsApp test mesajı gönderilemedi: %s", exc)
+        return render(request, "partials/error.html", message=f"Test mesajı gönderilemedi: {exc}")
+    return HTMLResponse(
+        f'<p class="ok">Test mesajı {html.escape(whatsapp.display_phone(to))} numarasına gönderildi. '
+        "Telefona birkaç saniye içinde ulaşmalı; ulaşmazsa numaranın WhatsApp kullandığını kontrol edin.</p>"
+    )
 
 
 # --- Başlatma ---

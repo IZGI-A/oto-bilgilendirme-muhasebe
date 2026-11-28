@@ -59,7 +59,7 @@ def _all_ids(pv):
 def test_preview_statuses(setup):
     pv = _preview(setup)
     status = {(r.mukellef["firma_unvani"] if r.mukellef else r.folders[0]): r.status for r in pv.rows}
-    assert status == {"AHMET YILMAZ": "hazir", "AYŞE KAYA": "hazir", "MAİLSİZ": "mail_yok", "TANIMSIZ": "eslesmedi"}
+    assert status == {"AHMET YILMAZ": "hazir", "AYŞE KAYA": "hazir", "MAİLSİZ": "alici_yok", "TANIMSIZ": "eslesmedi"}
 
 
 def test_job_sends_one_mail_per_mukellef_and_prevents_resend(setup):
