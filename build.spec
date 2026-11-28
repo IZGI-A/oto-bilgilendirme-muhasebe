@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Windows'ta derleme:  pyinstaller build.spec   ->  dist\TahakkukMail.exe
+# Windows'ta derleme:  pyinstaller build.spec   ->  dist\MusavirPostasi.exe
 from PyInstaller.utils.hooks import collect_submodules
 
 hiddenimports = (
@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="TahakkukMail",
+    name="MusavirPostasi",
     console=False,
     upx=False,
 )

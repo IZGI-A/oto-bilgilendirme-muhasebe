@@ -1,7 +1,7 @@
-# Windows'ta testleri çalıştırır, TahakkukMail.exe'yi derler ve indirilebilir hale getirir.
-# - main dalına her gönderimde: Actions sekmesinde "TahakkukMail" artifact'i (indirmek için GitHub girişi gerekir)
+# Windows'ta testleri çalıştırır, MusavirPostasi.exe'yi derler ve indirilebilir hale getirir.
+# - main dalına her gönderimde: Actions sekmesinde "MusavirPostasi" artifact'i (indirmek için GitHub girişi gerekir)
 # - Release yayınlandığında: exe o sürüme eklenir; girişsiz kalıcı bağlantı (depo public iken):
-#   https://github.com/IZGI-A/oto-bilgilendirme-muhasebe/releases/latest/download/TahakkukMail.exe
+#   https://github.com/IZGI-A/oto-bilgilendirme-muhasebe/releases/latest/download/MusavirPostasi.exe
 name: Windows exe derle
 
 on:
@@ -47,7 +47,7 @@ jobs:
         shell: pwsh
         run: |
           $env:TAHAKKUK_DATA_DIR = Join-Path $env:RUNNER_TEMP "smoke"
-          $p = Start-Process -FilePath "dist\TahakkukMail.exe" -ArgumentList "--no-browser" -PassThru
+          $p = Start-Process -FilePath "dist\MusavirPostasi.exe" -ArgumentList "--no-browser" -PassThru
           # Program önce 80, olmazsa 8765 portunu kullanır
           $ok = $false
           $base = ""
@@ -77,12 +77,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TahakkukMail
-          path: dist/TahakkukMail.exe
+          name: MusavirPostasi
+          path: dist/MusavirPostasi.exe
           retention-days: 90
 
       - name: Release'e ekle
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/TahakkukMail.exe --clobber --repo "${{ github.repository }}"
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/MusavirPostasi.exe --clobber --repo "${{ github.repository }}"

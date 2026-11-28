@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Tahakkuk Mail{% endblock %}</title>
+  <title>{% block title %}Müşavir Postası{% endblock %}</title>
   <link rel="stylesheet" href="{{ static('style.css') }}">
   <script src="{{ static('htmx.min.js') }}"></script>
 </head>
@@ -13,7 +13,7 @@
     <div class="header-in">
       <a class="brand" href="/">
         <span class="brand-mark" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/></svg></span>
-        Tahakkuk Mail
+        Müşavir Postası
       </a>
       <nav aria-label="Ana menü">
         <a href="/" {% if active == 'gonderim' %}class="active" aria-current="page"{% endif %}>

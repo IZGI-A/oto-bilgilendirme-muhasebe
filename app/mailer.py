@@ -22,6 +22,7 @@ HOTMAIL_HOST = "smtp-mail.outlook.com"
 HOTMAIL_PORT = 587
 GMAIL_HOST = "smtp.gmail.com"
 GMAIL_PORT = 587
+# Eski program adı; kayıtlı şifreler kaybolmasın diye değiştirilmez
 KEYRING_SERVICE = "TahakkukMail"
 # base64 kodlaması ekleri yaklaşık %37 büyütür
 BASE64_OVERHEAD = 1.37

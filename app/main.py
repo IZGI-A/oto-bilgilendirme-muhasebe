@@ -829,7 +829,7 @@ def test_mail(request: Request, alici: str = Form("")):
             cfg.sender_email,
             cfg.sender_name,
             [to],
-            "Tahakkuk Mail - Test",
+            "Müşavir Postası - Test",
             f"{intro}\n\n{text}",
             [],
             f"<p><i>{intro}</i></p><hr>{html_body}" if html_body is not None else None,
@@ -955,7 +955,7 @@ def main() -> None:
     log.info("Uygulama başlatılıyor (sürüm %s): %s", __version__, url)
     if sys.stdout is not None:
         # Terminalden çalıştırıldığında programın açık olduğu belli olsun (.exe'de konsol yok)
-        print(f"Tahakkuk Mail çalışıyor: {url}")
+        print(f"Müşavir Postası çalışıyor: {url}")
         print("Bu pencere açık kaldığı sürece program çalışır. Kapatmak için Ctrl+C.", flush=True)
     if not args.no_browser:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .scanner import DEFAULT_SUBPATHS
 
+# Programın eski adı. Veri klasörü (%APPDATA%\\TahakkukMail) mevcut kurulumlar bozulmasın diye bu adla kalır.
 APP_NAME = "TahakkukMail"
 
 

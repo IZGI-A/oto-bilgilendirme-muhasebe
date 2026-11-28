@@ -277,7 +277,7 @@ class WhatsAppSession:
         return messages[0].get("id", "")
 
 
-def sample_pdf(text: str = "Tahakkuk Mail - WhatsApp test belgesi") -> bytes:
+def sample_pdf(text: str = "Musavir Postasi - WhatsApp test belgesi") -> bytes:
     """Test mesajı için tek sayfalık küçük PDF."""
     safe = re.sub(r"[^\x20-\x7e]", "?", text).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
     stream = f"BT /F1 18 Tf 72 720 Td ({safe}) Tj ET".encode()

@@ -1,9 +1,11 @@
-# Tahakkuk Mail – Kurulum ve Kullanım
+# Müşavir Postası – Kurulum ve Kullanım
+
+Tahakkuk ve belgeleri mükelleflere mail ve WhatsApp ile ulaştırır. (Programın eski adı: Tahakkuk Mail.)
 
 ## 1. Programı açma
 
-1. Son sürümü indirin: https://github.com/IZGI-A/oto-bilgilendirme-muhasebe/releases/latest/download/TahakkukMail.exe
-   ve bilgisayarda kalıcı bir yere kopyalayın (ör. `C:\TahakkukMail\`).
+1. Son sürümü indirin: https://github.com/IZGI-A/oto-bilgilendirme-muhasebe/releases/latest/download/MusavirPostasi.exe
+   ve bilgisayarda kalıcı bir yere kopyalayın (ör. `C:\MusavirPostasi\`).
 2. Çift tıklayın. Tarayıcıda program sayfası açılır: **http://tahakkukmail.localhost**
    Bu adres sadece bu bilgisayarda çalışır, internete açık değildir. Tarayıcıda yer imlerine ekleyebilirsiniz.
    Bilgisayarda 80 portunu kullanan başka bir program varsa adres `http://tahakkukmail.localhost:8765` olur.
@@ -11,7 +13,7 @@
 4. Masaüstüne kısayol: `.exe`'ye sağ tıklayın → *Gönder* → *Masaüstü (kısayol oluştur)*.
 
 Program sadece bu bilgisayardan açılabilir, ağdaki diğer bilgisayarlar erişemez.
-Veriler (mükellef listesi, gönderim geçmişi, ayarlar) `%APPDATA%\TahakkukMail` klasöründe tutulur.
+Veriler (mükellef listesi, gönderim geçmişi, ayarlar) `%APPDATA%\TahakkukMail` klasöründe tutulur. Klasör, eski sürümlerden gelen verilerin kaybolmaması için programın eski adını taşır.
 
 ### Windows Defender uyarısı verirse
 Bu tür paketlenmiş programlar bazen yanlışlıkla şüpheli olarak işaretlenir.
@@ -26,7 +28,7 @@ Varsayılan ve önerilen yöntem **Gmail**dir; Azure kaydı gerekmez.
 Gmail dış programların normal şifreyle girmesine izin vermez; sadece bu program için bir **uygulama şifresi** oluşturulur.
 
 1. Gmail hesabıyla https://myaccount.google.com/security adresine girin, **2 Adımlı Doğrulama** kapalıysa açın.
-2. https://myaccount.google.com/apppasswords adresinde ad olarak `Tahakkuk Mail` yazıp **Oluştur**'a tıklayın.
+2. https://myaccount.google.com/apppasswords adresinde ad olarak `Müşavir Postası` yazıp **Oluştur**'a tıklayın.
 3. Gösterilen 16 harfli şifreyi kopyalayın (pencere kapanınca tekrar gösterilmez).
 4. Programda **Ayarlar** → **Mail hesabı**:
    - **Gönderen mail adresi:** `sirket@gmail.com`
@@ -47,7 +49,7 @@ Microsoft, Hotmail hesaplarına dışarıdaki programların yalnızca şifreyle 
    "Kiracıya dış kullanıcı olarak eklenmesi gerekiyor" hatası çıkarsa hesabın henüz Azure dizini yoktur: önce https://azure.microsoft.com/free ile ücretsiz Azure hesabı açın (kart sadece doğrulama için istenir), sonra portala tekrar girin.
 2. Üstteki arama kutusuna **App registrations** (Uygulama kayıtları) yazın ve açın.
 3. **New registration** (Yeni kayıt):
-   - **Name:** `Tahakkuk Mail`
+   - **Name:** `Müşavir Postası`
    - **Supported account types:** *Personal Microsoft accounts only* (Yalnızca kişisel Microsoft hesapları)
    - **Redirect URI:** boş bırakın
    - **Register**'a tıklayın.
@@ -164,7 +166,7 @@ python -m venv .venv
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m app.main          :: geliştirme modunda çalıştırma
 .venv\Scripts\python -m scripts.perf      :: performans ölçümü
-.venv\Scripts\pyinstaller build.spec      :: dist\TahakkukMail.exe üretir
+.venv\Scripts\pyinstaller build.spec      :: dist\MusavirPostasi.exe üretir
 ```
 
 `.exe` Windows üzerinde derlenmelidir. PyInstaller başka bir işletim sisteminden Windows için çıktı üretemez.
