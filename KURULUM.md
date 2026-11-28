@@ -21,6 +21,16 @@ Bu tür paketlenmiş programlar bazen yanlışlıkla şüpheli olarak işaretlen
 - "Windows bilgisayarınızı korudu" ekranında: **Ek bilgi** → **Yine de çalıştır**.
 - Dosya karantinaya alındıysa: *Windows Güvenliği* → *Virüs ve tehdit koruması* → *Koruma geçmişi* → ilgili kayıt → **Cihazda izin ver**.
 
+### Yeni sürüme geçiş
+1. [Son sürüm sayfasından](https://github.com/IZGI-A/oto-bilgilendirme-muhasebe/releases/latest) `MusavirPostasi.exe` dosyasını indirin.
+2. Eski `.exe` dosyasının bulunduğu klasöre koyun. Eski dosya silinebilir. Eski adı `TahakkukMail.exe` olan dosyalar da buna dahildir.
+3. Yeni dosyaya çift tıklayın. Eski sürüm arka planda açıksa program onu **kendisi kapatır** ve yerine açılır, sizin bir şey kapatmanız gerekmez.
+   - Eski sürümde devam eden bir gönderim varsa durdurulur. Kalan mükellefler kaybolmaz; Gönderim sayfasındaki **Devam et** ile kaldığı yerden sürer.
+   - Daha yeni bir sürüm zaten açıksa eski dosyaya tıklamak onu kapatmaz, açık olan yeni sürüm gösterilir.
+4. Masaüstü kısayolu eski dosyayı gösteriyorsa silip yeni dosya için yeniden oluşturun.
+
+Mükellef listesi, gönderim geçmişi, ayarlar ve kayıtlı şifreler olduğu gibi kalır; yeniden ayar yapmak gerekmez.
+
 ## 2. Mail hesabının bağlanması (tek seferlik)
 
 Varsayılan ve önerilen yöntem **Gmail**dir; Azure kaydı gerekmez.
@@ -155,6 +165,7 @@ Kişisel hesaplarda günlük gönderim limiti vardır (Gmail yaklaşık 500, Hot
 | WhatsApp: "[190] … token" | Erişim anahtarının süresi dolmuş veya geçersiz. Süresiz sistem kullanıcısı anahtarı oluşturup Ayarlar'a girin. |
 | WhatsApp: "[132001]" veya "[132000]" | Şablon adı/dili yanlış, şablon henüz onaylanmamış ya da şablon değişkeni sayısı ayarlardakiyle uyuşmuyor. |
 | WhatsApp: "[131030]" | Meta'nın test numarası kullanılıyor ve alıcı numara Meta panelinde doğrulanmamış. |
+| Yeni sürümü açınca eski sürüm görünüyor veya "Geçersiz adres" yazıyor | Eski sürüm kapatılamamıştır. Görev Yöneticisi'nde (Ctrl+Shift+Esc) **TahakkukMail.exe** veya **MusavirPostasi.exe**'yi bulup **Görevi sonlandır**'a basın, sonra yeni dosyayı tekrar açın. |
 | Hata ayrıntısı gerekiyor | Kayıt dosyası: `%APPDATA%\TahakkukMail\logs\app.log` |
 
 ---

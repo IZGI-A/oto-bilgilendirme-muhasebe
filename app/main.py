@@ -37,6 +37,11 @@ LEGACY_HOSTNAME = "tahakkukmail.localhost"
 PORTS = (80, 8765)
 PING_PATH = "/_tahakkukmail"
 APP_ID = "tahakkukmail"
+# Yeni sürüm açılırken çalışan eski kopyayla konuşmak için (0.3.0 ve sonrası)
+VERSION_PATH = PING_PATH + "/surum"
+SHUTDOWN_PATH = PING_PATH + "/kapat"
+# Tarayıcıdan gelen sahte form gönderileri bu başlığı ekleyemez
+SHUTDOWN_HEADER = "X-Musavir-Postasi"
 # Tarayıcıdaki başka sitelerin bu yerel uygulamaya istek atmasını (CSRF, DNS rebinding) engellemek için
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", HOSTNAME, LEGACY_HOSTNAME}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -178,6 +183,33 @@ def render(request: Request, name: str, **ctx) -> HTMLResponse:
 def ping():
     """Programın zaten çalışıp çalışmadığını anlamak için (porttaki başka bir programla karışmasın)."""
     return Response(APP_ID, media_type="text/plain")
+
+
+@app.get(VERSION_PATH, include_in_schema=False)
+def running_version():
+    return Response(__version__, media_type="text/plain")
+
+
+# uvicorn sunucusu (main() kurar); kapatma isteğinde durdurulur
+_server = None
+
+
+@app.post(SHUTDOWN_PATH, include_in_schema=False)
+def shutdown(request: Request):
+    """Yeni sürüm açılırken eski kopyayı kapatır. Devam eden gönderim önce durdurulur;
+    kalan kalemler "bekliyor" olarak kalır ve yeni sürümde "Devam et" ile sürer."""
+    if request.headers.get(SHUTDOWN_HEADER) != "kapat":
+        return PlainTextResponse("Geçersiz istek", status_code=400)
+    log.info("Kapatma isteği alındı (yeni sürüm açılıyor)")
+
+    def stop() -> None:
+        jobs.runner.stop()
+        jobs.runner.wait(15)
+        if _server is not None:
+            _server.should_exit = True
+
+    threading.Thread(target=stop, daemon=True).start()
+    return PlainTextResponse("kapaniyor")
 
 
 # --- Gönderim ---
@@ -900,16 +932,114 @@ def app_url(port: int) -> str:
     return f"http://{HOSTNAME}/" if port == 80 else f"http://{HOSTNAME}:{port}/"
 
 
+def _get(port: int, path: str, timeout: float = 1) -> str | None:
+    try:
+        with urllib.request.urlopen(f"http://{HOST}:{port}{path}", timeout=timeout) as resp:
+            return resp.read().decode()
+    except OSError:
+        return None
+
+
 def _running_port() -> int | None:
     """Program zaten çalışıyorsa portunu döner."""
     for port in PORTS:
-        try:
-            with urllib.request.urlopen(f"http://{HOST}:{port}{PING_PATH}", timeout=1) as resp:
-                if resp.read().decode() == APP_ID:
-                    return port
-        except OSError:
-            continue
+        if _get(port, PING_PATH) == APP_ID:
+            return port
     return None
+
+
+def _version_tuple(v: str | None) -> tuple[int, ...]:
+    """'0.3.0' -> (0, 3, 0). Sürüm bildirmeyen eski kopyalar (0.2.x ve öncesi) için ()."""
+    parts = []
+    for p in (v or "").strip().lstrip("v").split("."):
+        if not p.isdigit():
+            break
+        parts.append(int(p))
+    return tuple(parts)
+
+
+def _listening_pid_windows(netstat_output: str, port: int) -> int | None:
+    """`netstat -ano -p TCP` çıktısında 127.0.0.1:<port>'u dinleyen süreç. Durum sütunu
+    Windows diline göre değiştiği için dinleyen soket karşı adresin 0.0.0.0:0 olmasından anlaşılır."""
+    for line in netstat_output.splitlines():
+        cols = line.split()
+        if len(cols) >= 5 and cols[0].upper() == "TCP" and cols[1] == f"{HOST}:{port}" and cols[2] == "0.0.0.0:0":
+            return int(cols[-1]) if cols[-1].isdigit() else None
+    return None
+
+
+def _listening_pid(port: int) -> int | None:
+    try:
+        if sys.platform == "win32":
+            out = subprocess.run(
+                ["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            ).stdout
+            return _listening_pid_windows(out, port)
+        out = subprocess.run(
+            ["lsof", "-t", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"], capture_output=True, text=True, timeout=10
+        ).stdout.split()
+        return int(out[0]) if out and out[0].isdigit() else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _kill(pid: int) -> None:
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    else:
+        import signal
+
+        os.kill(pid, signal.SIGTERM)
+
+
+def _stop_running(port: int, version: str | None) -> bool:
+    """Çalışan kopyayı kapatır, kapandığında True döner."""
+    if version is not None:
+        # 0.3.0 ve sonrası: kendini düzgünce kapatır (devam eden gönderimi önce durdurur)
+        req = urllib.request.Request(
+            f"http://{HOST}:{port}{SHUTDOWN_PATH}", method="POST", data=b"", headers={SHUTDOWN_HEADER: "kapat"}
+        )
+        try:
+            urllib.request.urlopen(req, timeout=5).close()
+        except OSError:
+            log.warning("Çalışan kopyaya kapatma isteği gönderilemedi")
+    else:
+        # Eski sürümler kapatma isteğini bilmez: porttaki süreç sonlandırılır. Süreç, kimlik
+        # kontrolüne (PING_PATH) bu programın yanıtını verdiği için başka bir programa dokunulmaz.
+        pid = _listening_pid(port)
+        if pid is None or pid == os.getpid():
+            return False
+        log.info("Eski sürüm (pid %s) kapatılıyor", pid)
+        try:
+            _kill(pid)
+        except OSError:
+            log.exception("Eski sürüm kapatılamadı")
+            return False
+    for _ in range(40):
+        if _get(port, PING_PATH, timeout=0.5) != APP_ID:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _replace_or_open(port: int) -> bool:
+    """Zaten açık bir kopya var. Aynı veya daha yeni sürümse tarayıcıda açılır (False);
+    daha eskiyse kapatılır ve bu sürüm onun yerine başlar (True)."""
+    version = _get(port, VERSION_PATH)
+    if _version_tuple(version) >= _version_tuple(__version__):
+        webbrowser.open(app_url(port))
+        return False
+    log.info("Çalışan eski sürüm (%s) bu sürümle (%s) değiştiriliyor", version or "0.2 veya öncesi", __version__)
+    if _stop_running(port, version):
+        return True
+    # Kapatılamadıysa eski kopya her iki sürümün de tanıdığı eski adresle açılır
+    log.error("Çalışan eski sürüm kapatılamadı")
+    webbrowser.open(f"http://{LEGACY_HOSTNAME}/" if port == 80 else f"http://{LEGACY_HOSTNAME}:{port}/")
+    return False
 
 
 def _bind() -> socket.socket:
@@ -945,14 +1075,20 @@ def main() -> None:
         _pick_folder(args.pick_folder)
         return
 
+    _setup_logging()
     running = _running_port()
-    if running is not None:
-        # Uygulama zaten açık: sadece tarayıcıyı aç
-        webbrowser.open(app_url(running))
+    if running is not None and not _replace_or_open(running):
         return
 
-    _setup_logging()
-    sock = _bind()
+    # Eski kopya yeni kapatıldıysa işletim sisteminin portu bırakması birkaç saniye sürebilir
+    for attempt in range(6 if running is not None else 1):
+        try:
+            sock = _bind()
+            break
+        except SystemExit:
+            if attempt == 5 or running is None:
+                raise
+            time.sleep(1)
     url = app_url(sock.getsockname()[1])
     log.info("Uygulama başlatılıyor (sürüm %s): %s", __version__, url)
     if sys.stdout is not None:
@@ -965,8 +1101,10 @@ def main() -> None:
     import uvicorn
 
     # PyInstaller --noconsole ile stdout olmadığından uvicorn'un konsol loglaması kapatılır
+    global _server
     config = uvicorn.Config(app, log_config=None, access_log=False)
-    uvicorn.Server(config).run(sockets=[sock])
+    _server = uvicorn.Server(config)
+    _server.run(sockets=[sock])
 
 
 if __name__ == "__main__":
