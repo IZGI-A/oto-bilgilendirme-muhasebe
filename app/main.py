@@ -149,8 +149,9 @@ def _compute_header_info() -> dict:
 def header_info() -> dict:
     key = str(settings.data_dir())
     with _header_lock:
-        if _header_cache["key"] == key and time.monotonic() - _header_cache["at"] < HEADER_TTL:
-            return _header_cache["data"]
+        cached = _header_cache["data"]
+        if cached is not None and _header_cache["key"] == key and time.monotonic() - _header_cache["at"] < HEADER_TTL:
+            return cached
     try:
         data = _compute_header_info()
     except Exception:
@@ -162,8 +163,10 @@ def header_info() -> dict:
 
 
 def invalidate_header() -> None:
+    # Zamanı 0'a çekmek yetmez: Windows'ta time.monotonic() bilgisayarın açık kalma süresidir,
+    # açılıştan sonraki ilk dakikalarda HEADER_TTL'den küçük olur ve eski bilgi geçerli sayılırdı
     with _header_lock:
-        _header_cache["at"] = 0.0
+        _header_cache["data"] = None
 
 
 templates.env.filters.update(filesize=_filesize, ts=_ts, trdate=_trdate, phone=whatsapp.display_phone)

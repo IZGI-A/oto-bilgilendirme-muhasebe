@@ -154,3 +154,16 @@ def test_sample_workbook_imports_cleanly(client):
     assert headers == [label for _, label in excel_io.COLUMNS]
     pv = excel_io.build_preview(r.content)
     assert [x.durum for x in pv.rows] == ["yeni", "yeni"]
+
+
+def test_header_refresh_right_after_boot(monkeypatch, zirvedata):
+    # Windows'ta time.monotonic() bilgisayarın açık kalma süresidir; açılıştan sonraki
+    # ilk dakikalarda küçük olur. Yenileme isteği yine de saklanan bilgiyi geçersiz kılmalı.
+    monkeypatch.setattr(main.time, "monotonic", lambda: 42.0)
+    settings.save(settings.Settings(zirvedata_path=str(zirvedata)))
+    make_file(zirvedata / "TANIMSIZ" / "DOKÜMANLAR" / "TAHAKKUK" / "x.pdf", datetime(2026, 10, 5))
+    main.invalidate_header()
+    assert main.header_info()["unmatched"] == 1
+    mukellef_repo.create(MukellefInput("TANIMSIZ", "1000000009"))
+    main.invalidate_header()
+    assert main.header_info()["unmatched"] == 0
