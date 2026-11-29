@@ -108,7 +108,7 @@ Tahakkuklar mail yerine veya mailin yanında WhatsApp ile de gönderilebilir. Bu
 1. **Ayarlar → WhatsApp:** *Tahakkukları WhatsApp ile de gönder* kutusunu işaretleyin.
 2. **Phone Number ID**, **erişim anahtarı**, **şablon adı** (`tahakkuk_bildirimi`) ve **dil kodu** (`tr`) alanlarını doldurun.
 3. **Şablon metni:** mesajı mail şablonundaki gibi yazın. Firma adı, tarih gibi alanları **Alan ekle** düğmeleriyle ekleyin, mavi etiket olarak görünürler. Varsa altbilgiyi de yazın. Sağdaki önizleme, mesajın örnek bir mükellefe nasıl görüneceğini gösterir.
-4. Altta oluşan **Meta'ya girilecek metin** kutusundaki `{{1}}`, `{{2}}`'li metni **Kopyala** ile alıp Meta'daki şablonun gövdesine yapıştırın. Program, mesaj gönderirken değişkenleri bu sırayla doldurur. Metni sonradan programda değiştirirseniz Meta'daki şablonu da aynı şekilde güncelleyip yeniden onaya gönderin, çünkü mesaj Meta'da onaylı olan metinle gider.
+4. Altta oluşan **Meta'ya girilecek metin** kutusundaki `{{1}}`'li metni **Kopyala** ile alıp Meta'daki şablonun gövdesine yapıştırın. Program, mesaj gönderirken değişkenleri bu sırayla doldurur. Metni sonradan programda değiştirirseniz Meta'daki şablonu da aynı şekilde güncelleyip yeniden onaya gönderin, çünkü mesaj Meta'da onaylı olan metinle gider.
 5. **Ayarları kaydet** → sayfanın altındaki **WhatsApp testi** ile kendi numaranıza test mesajı gönderin.
 
 Erişim anahtarı ayar dosyasına yazılmaz, bilgisayarın şifreli kasasında saklanır.
