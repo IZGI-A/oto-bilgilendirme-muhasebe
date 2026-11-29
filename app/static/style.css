@@ -446,7 +446,7 @@ a.tile-btn:hover, button.tile-btn:hover { background: #f8fafd; color: var(--text
 .kanal-tag.whatsapp { background: #1f6f5c; }
 .alert-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .alert-row > span { flex: 1 1 280px; }
-.data-table th { font-size: 12px; color: var(--muted); letter-spacing: .04em; border-bottom-width: 1px; background: #fafbfc; padding: 10px 12px; }
+.data-table th { font-size: 17px; font-weight: 700; border-bottom-width: 1px; background: #fafbfc; padding: 10px 12px; }
 .data-table td { padding: 12px; }
 .data-table tr.row-err td { background: #fffafa; }
 .pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
@@ -465,7 +465,16 @@ a.tile-btn:hover, button.tile-btn:hover { background: #f8fafd; color: var(--text
 .sub-label { font-size: 12.5px; color: var(--muted); font-weight: 400; }
 .scan-go { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .scan-go button { min-height: 44px; padding: 9px 18px; font-weight: 600; }
-.tabs-bar { padding: 0 16px; }
+/* Durum sekmeleri, arama ve kanal seçimi tek satırda, aynı hizada */
+.tabs-bar { padding: 0 16px; flex-wrap: nowrap; align-items: stretch; gap: 16px; min-height: 56px; }
+.tabs-bar .tabs { align-items: stretch; min-width: 0; flex: 0 1 auto; }
+.tabs-bar .tab { display: inline-flex; align-items: center; gap: 5px; padding: 0 12px; border-top: 2px solid transparent; }
+.tabs-bar .page-actions { flex-wrap: nowrap; align-items: center; gap: 12px; padding: 0; margin-left: auto; }
+.tabs-bar .search { flex: 0 1 240px; min-width: 150px; max-width: 240px; }
+.tabs-bar .search input { height: 36px; min-height: 36px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+.tabs-bar .bulk-kanal { margin: 0; flex-wrap: nowrap; font-size: 13px; gap: 8px; }
+.tabs-bar .seg { height: 36px; border-radius: 8px; }
+.tabs-bar .seg-btn { height: 100%; padding: 0 11px; font-size: 13px; min-height: 0; }
 .tabs { display: flex; gap: 2px; overflow-x: auto; }
 .tab {
   font: inherit; font-size: 13.5px; font-weight: 500; color: var(--text); background: none; border: none; border-radius: 0;
@@ -474,10 +483,9 @@ a.tile-btn:hover, button.tile-btn:hover { background: #f8fafd; color: var(--text
 .tab:hover { background: none; color: var(--primary-dark); }
 .tab.active { border-bottom-color: var(--primary); color: var(--primary-dark); font-weight: 700; }
 .tab .n { color: var(--muted); font-weight: 500; }
-.tabs-bar .page-actions { padding: 8px 0; }
 .bulk-kanal { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .preview-table { border-collapse: collapse; }
-.preview-table th { background: #fafbfc; font-size: 12px; color: var(--muted); border-bottom-width: 1px; }
+.preview-table th { background: #fafbfc; font-size: 17px; font-weight: 700; border-bottom-width: 1px; }
 .preview-table td { padding: 12px 10px; }
 .folder-line { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .folder-line .ico { width: 13px; height: 13px; stroke-width: 2; flex: none; }
@@ -514,7 +522,6 @@ button.danger-outline:hover { background: var(--err-bg); }
 @media (max-width: 800px) {
   .scan-go { margin-left: 0; width: 100%; }
   .scan-go button { flex: 1; }
-  .tabs-bar .page-actions { width: 100%; }
   .bulk-kanal { width: 100%; }
 }
 
@@ -610,3 +617,14 @@ button.sug.best { border: 2px solid var(--primary); background: #f3f7fd; padding
 .col-tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .col-tags span { background: #eef1f5; border-radius: 6px; padding: 2px 8px; }
 .import-table { min-width: 680px; font-size: 13.5px; }
+
+@media (max-width: 860px) {
+  .tabs-bar { flex-wrap: wrap; align-items: center; row-gap: 0; }
+  .tabs-bar .tabs { flex: 1 1 100%; align-self: stretch; min-height: 48px; }
+  .tabs-bar .page-actions { flex-wrap: wrap; margin-left: 0; padding: 10px 0; width: 100%; }
+  .tabs-bar .search { flex: 1 1 200px; max-width: none; }
+  /* Telefonda "Kanal:" yazısı düğmelerin üstüne iner, sayfa yana taşmaz */
+  .tabs-bar .bulk-kanal { flex-wrap: wrap; width: 100%; }
+  .tabs-bar .seg { max-width: 100%; }
+  .tabs-bar .seg-btn { padding: 0 9px; }
+}

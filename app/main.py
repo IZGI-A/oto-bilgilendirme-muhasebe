@@ -925,7 +925,7 @@ def _pick_folder(out_file: str) -> None:
     root = tk.Tk()
     root.withdraw()
     root.attributes("-topmost", True)
-    path = filedialog.askdirectory(title="Zirvedata klasörünü seçin")
+    path = filedialog.askdirectory(title="Data klasörünü seçin")
     root.destroy()
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(os.path.normpath(path) if path else "")

@@ -15,7 +15,7 @@
 
 {% if not cfg.zirvedata_path or not (cfg.sender_email or cfg.whatsapp_enabled) %}
 <div class="alert warn alert-row">
-  <span>Başlamadan önce Zirvedata klasörünü ve mail hesabını (veya WhatsApp'ı) ayarlayın.</span>
+  <span>Başlamadan önce Data klasörünü ve mail hesabını (veya WhatsApp'ı) ayarlayın.</span>
   <a class="btn secondary" href="/ayarlar{{ '#klasor' if not cfg.zirvedata_path else '#mail' }}">Ayarlara git</a>
 </div>
 {% endif %}

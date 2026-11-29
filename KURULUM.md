@@ -121,7 +121,7 @@ Erişim anahtarı ayar dosyasına yazılmaz, bilgisayarın şifreli kasasında s
 
 ## 3. İlk ayarlar
 
-1. **Ayarlar → Zirvedata klasörü:** **Gözat…** ile `zirvenet\zirvedata` klasörünü seçin (ör. `Z:\zirvenet\zirvedata`). Kaydedince klasör kontrol edilir ve kaç kişi klasörü bulunduğu gösterilir.
+1. **Ayarlar → Data klasörü:** **Gözat…** ile `zirvenet\zirvedata` klasörünü seçin (ör. `Z:\zirvenet\zirvedata`). Kaydedince klasör kontrol edilir ve kaç kişi klasörü bulunduğu gösterilir.
    **Tahakkuk klasörleri:** her kişi klasöründe taranacak yollar. Varsayılan olarak iki yol gelir: `DOKÜMANLAR/TAHAKKUK` ve `DOKÜMANLAR/E_BİLDİRGE/TAHAKKUK`. Her satıra bir yol yazılır; eklenen her yol taranır.
 2. **Mail şablonu:** konu ve içerik metnini düzenleyin. `{firma}` ve `{dosya_listesi}` alanları her mükellef için otomatik doldurulur.
 3. **Mükellefler → Excel'den içe aktar:** mükellef listesini yükleyin. Excel'in ilk satırında şu sütunlar olmalı:
@@ -130,7 +130,7 @@ Erişim anahtarı ayar dosyasına yazılmaz, bilgisayarın şifreli kasasında s
    |---|---|---|---|---|
 
    - Birden fazla mail adresi veya telefon `;` ile ayrılır.
-   - Firma ünvanı, Zirvedata'daki kişi klasörünün adıyla eşleştirilir. Büyük/küçük harf, Türkçe karakter ve "LTD. ŞTİ." / "Limited Şirketi" gibi yazım farkları önemsenmez.
+   - Firma ünvanı, Data klasöründeki kişi klasörünün adıyla eşleştirilir. Büyük/küçük harf, Türkçe karakter ve "LTD. ŞTİ." / "Limited Şirketi" gibi yazım farkları önemsenmez.
    - Önizlemede yeni, güncellenecek ve hatalı satırlar gösterilir. **Onayla ve kaydet** demeden hiçbir şey değişmez.
 
 ## 4. Günlük kullanım
@@ -156,7 +156,7 @@ Kişisel hesaplarda günlük gönderim limiti vardır (Gmail yaklaşık 500, Hot
 
 | Sorun | Çözüm |
 |---|---|
-| "Zirvedata klasörüne erişilemiyor" | Ağ diski (ör. `Z:`) bağlı mı kontrol edin, Dosya Gezgini'nde klasörü bir kez açın. |
+| "Data klasörüne erişilemiyor" | Ağ diski (ör. `Z:`) bağlı mı kontrol edin, Dosya Gezgini'nde klasörü bir kez açın. |
 | "Gmail uygulama şifresi kayıtlı değil" | Ayarlar → Gmail uygulama şifresi alanını doldurup kaydedin. |
 | Gmail: "Mail sunucusu girişi reddetti" (535) | Uygulama şifresi yanlış veya iptal olmuş; yeni uygulama şifresi oluşturup girin. Normal Gmail şifresi çalışmaz. |
 | "Hotmail hesabı bağlı değil veya oturum süresi doldu" | Ayarlar → **Hesabı bağla**. |

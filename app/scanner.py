@@ -1,4 +1,4 @@
-"""Zirvedata altındaki tahakkuk dosyalarının taranması.
+"""Data klasörü altındaki tahakkuk dosyalarının taranması.
 
 Yapı: <zirvedata>/<KİŞİ_ADI>/<tahakkuk yolu>/**
 Tahakkuk yolları ayarlardan gelir (varsayılan: DOKÜMANLAR/TAHAKKUK ve DOKÜMANLAR/E_BİLDİRGE/TAHAKKUK).
@@ -60,14 +60,14 @@ def split_subpath(subpath: str) -> list[str]:
 
 def list_person_folders(root: str) -> list[os.DirEntry]:
     if not root:
-        raise ScanError("Zirvedata klasörü ayarlanmamış. Ayarlar sayfasından seçin.")
+        raise ScanError("Data klasörü ayarlanmamış. Ayarlar sayfasından seçin.")
     try:
         with os.scandir(root) as it:
             return [e for e in it if e.is_dir() and not e.name.startswith(".")]
     except FileNotFoundError as exc:
-        raise ScanError(f"Zirvedata klasörü bulunamadı: {root}") from exc
+        raise ScanError(f"Data klasörü bulunamadı: {root}") from exc
     except OSError as exc:
-        raise ScanError(f"Zirvedata klasörüne erişilemiyor ({exc.strerror}): {root}") from exc
+        raise ScanError(f"Data klasörüne erişilemiyor ({exc.strerror}): {root}") from exc
 
 
 def _find_child_dir(parent: str, wanted: str) -> str | None:
